@@ -1,6 +1,7 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -15,5 +16,12 @@ public final class ServerBlock extends Block implements EntityBlock {
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos blockPos, BlockState blockState) {
         return new ServerBlockEntity(blockPos, blockState);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        level.updateNeighborsAt(pos, state.getBlock());
+
+        super.onPlace(state, level, pos, oldState, movedByPiston);
     }
 }

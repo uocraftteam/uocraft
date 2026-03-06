@@ -36,3 +36,5 @@ public final class ModBlockLoot extends BlockLootSubProvider {
                 .map(Holder::value)::iterator;
     }
 }
+
+
