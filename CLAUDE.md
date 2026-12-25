@@ -13,8 +13,11 @@ Use `gradlew.bat` on Windows, `./gradlew` elsewhere.
 - `./gradlew runClient`: launch the game with the mod
 - `./gradlew runServer`: launch a dedicated server (no GUI)
 - `./gradlew runData`: regenerate `src/generated/resources/`
+- `./gradlew runGameTestServer`: run the game tests; exits with an error if a required one fails
 
-There are no unit tests, game tests or linter. A `runGameTestServer` run is configured, but no game tests are registered.
+There are no unit tests or linter. CI (`.github/workflows/test.yml`) runs `build` and `runGameTestServer`.
+
+Game tests live in `src/gametest/java`, a source set that is not packaged in the jar. `ModGameTests` registers them: write a method taking a `GameTestHelper` that ends with `helper.succeed()` and add it in its class's `addTests`. Act through the helpers in `TestSupport` (they go through the real player interaction code). Tests registered with `addKnownBug` are optional: they are reported without failing the run. Turn them into `add` once the bug is fixed. The tests run on a server, so they don't cover rendering or client-side behaviour.
 
 Versions (Minecraft, NeoForge, mod version) and mod metadata live in `gradle.properties`. They are expanded into `src/main/templates/META-INF/neoforge.mods.toml` at build time, so don't hardcode them there.
 
