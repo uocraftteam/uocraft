@@ -6,6 +6,7 @@ import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -20,12 +21,10 @@ final class ComputerTests {
 
     static void addTests() {
         ModGameTests.add("computer/accessories_can_be_added", ComputerTests::addAccessories);
-        // useItemOn returns PASS, so an empty hand never reaches useWithoutItem: it must be TRY_WITH_EMPTY_HAND
-        ModGameTests.addKnownBug("computer/accessories_can_be_removed", ComputerTests::removeAccessories);
+        ModGameTests.add("computer/accessories_can_be_removed", ComputerTests::removeAccessories);
         ModGameTests.add("computer/drops_its_accessories_when_broken", ComputerTests::breaking);
         ModGameTests.add("computer/connects_to_a_server_placed_behind", ComputerTests::serverPlacedAfter);
-        // getStateForPlacement does not look for a server
-        ModGameTests.addKnownBug("computer/connects_when_placed_in_front_of_a_server", ComputerTests::serverPlacedBefore);
+        ModGameTests.add("computer/connects_when_placed_in_front_of_a_server", ComputerTests::serverPlacedBefore);
     }
 
     private static List<Item> accessoryItems() {
@@ -60,10 +59,16 @@ final class ComputerTests {
 
     private static void removeAccessories(GameTestHelper helper) {
         FakePlayer player = placeWithAccessories(helper);
+        hold(player, new ItemStack(Items.STICK));
+        use(helper, player, POS);
+        helper.assertValueEqual(installed(helper), 3, "accessories left after clicking with another item");
+        hold(player, ItemStack.EMPTY);
+
         for (int i = 0; i < 3; i++) {
             use(helper, player, POS);
         }
         helper.assertValueEqual(installed(helper), 0, "accessories left");
+        helper.assertTrue(!use(helper, player, POS).consumesAction(), "a bare computer should ignore an empty hand");
         for (Item accessory : accessoryItems()) {
             helper.assertValueEqual(dropped(helper, accessory), 1, "accessory given back");
         }

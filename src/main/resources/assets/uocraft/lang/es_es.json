@@ -1,6 +1,7 @@
 {
   "block.uocraft.eii_block": "Bloque de EII",
   "block.uocraft.computer": "Ordenador",
+  "block.uocraft.server": "Servidor",
   "block.uocraft.green_seminar_table": "Mesa Verde de Seminario",
   "block.uocraft.coffee_machine": "Máquina de Café",
   "block.uocraft.coffee_machine.not_enough_beans": "Necesitas %s granos de cacao para un café",

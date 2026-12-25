@@ -14,6 +14,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -92,12 +93,15 @@ public final class ComputerBlock extends Block {
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
 
+        Direction facing = context.getHorizontalDirection().getOpposite();
+        BlockState behind = context.getLevel().getBlockState(context.getClickedPos().relative(facing.getOpposite()));
+
         return this.defaultBlockState()
-                .setValue(FACING, context.getHorizontalDirection().getOpposite())
+                .setValue(FACING, facing)
                 .setValue(MOUSE, false)
                 .setValue(KEYBOARD, false)
                 .setValue(MONITOR, false)
-                .setValue(CONNECTED_TO_SERVER, false);
+                .setValue(CONNECTED_TO_SERVER, behind.is(ModBlocks.SERVER_BLOCK));
     }
 
     @Override
@@ -112,65 +116,44 @@ public final class ComputerBlock extends Block {
 
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-        if (!level.isClientSide() && stack.is(ModItems.KEYBOARD.get()) && !state.getValue(KEYBOARD)) {
-            level.setBlock(pos, state.setValue(KEYBOARD, true), Block.UPDATE_ALL);
-
-            /*if (level.getBlockState(pos.relative(state.getValue(FACING).getOpposite())).is(ModBlocks.SERVER_BLOCK)) {
-                return state.setValue(CONNECTED_TO_SERVER, true);
-            } else {
-                return state.setValue(CONNECTED_TO_SERVER, false);
-            }*/
-
-            if (!player.isCreative()) {
-                stack.shrink(1);
-            }
-            return InteractionResult.SUCCESS;
+        if (stack.isEmpty()) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND; // Goes on to useWithoutItem, which removes accessories
         }
 
-        if (!level.isClientSide() && stack.is(ModItems.MOUSE.get()) && !state.getValue(MOUSE)) {
-            level.setBlock(pos, state.setValue(MOUSE, true), Block.UPDATE_ALL);
-            if (!player.isCreative()) {
-                stack.shrink(1);
-            }
-            return InteractionResult.SUCCESS;
+        BooleanProperty accessory = stack.is(ModItems.KEYBOARD.get()) ? KEYBOARD
+                : stack.is(ModItems.MOUSE.get()) ? MOUSE
+                : stack.is(ModItems.MONITOR.get()) ? MONITOR
+                : null;
+        if (accessory == null || state.getValue(accessory)) {
+            return InteractionResult.PASS;
         }
 
-        if (!level.isClientSide() && stack.is(ModItems.MONITOR.get()) && !state.getValue(MONITOR)) {
-            level.setBlock(pos, state.setValue(MONITOR, true), Block.UPDATE_ALL);
-            if (!player.isCreative()) {
-                stack.shrink(1);
-            }
-            return InteractionResult.SUCCESS;
+        if (!level.isClientSide()) {
+            level.setBlock(pos, state.setValue(accessory, true), Block.UPDATE_ALL);
+            stack.consume(1, player);
         }
-
-        return InteractionResult.PASS;
+        return InteractionResult.SUCCESS;
     }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        if (!level.isClientSide()) {
-            if (state.getValue(MOUSE)) {
-                ItemStack mouseToDrop = new ItemStack(ModItems.MOUSE.get());
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), mouseToDrop);
-                level.setBlock(pos, state.setValue(MOUSE, false), Block.UPDATE_ALL);
-                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
-            }
-
-            else if (state.getValue(KEYBOARD)) {
-                ItemStack mouseToDrop = new ItemStack(ModItems.KEYBOARD.get());
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), mouseToDrop);
-                level.setBlock(pos, state.setValue(KEYBOARD, false), Block.UPDATE_ALL);
-                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
-            }
-            else if (state.getValue(MONITOR)) {
-                ItemStack mouseToDrop = new ItemStack(ModItems.MONITOR.get());
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), mouseToDrop);
-                level.setBlock(pos, state.setValue(MONITOR, false), Block.UPDATE_ALL);
-                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
-            }
-            return InteractionResult.SUCCESS;
+        BooleanProperty accessory = state.getValue(MOUSE) ? MOUSE
+                : state.getValue(KEYBOARD) ? KEYBOARD
+                : state.getValue(MONITOR) ? MONITOR
+                : null;
+        if (accessory == null) {
+            return InteractionResult.PASS;
         }
-        return InteractionResult.PASS;
+
+        if (!level.isClientSide()) {
+            Item item = accessory == MOUSE ? ModItems.MOUSE.get()
+                    : accessory == KEYBOARD ? ModItems.KEYBOARD.get()
+                    : ModItems.MONITOR.get();
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(item));
+            level.setBlock(pos, state.setValue(accessory, false), Block.UPDATE_ALL);
+            level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
+        }
+        return InteractionResult.SUCCESS;
     }
 
     @Override

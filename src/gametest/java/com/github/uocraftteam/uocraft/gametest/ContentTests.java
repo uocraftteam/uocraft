@@ -38,8 +38,6 @@ final class ContentTests {
         ModGameTests.add("content/blocks_have_their_mining_tool", ContentTests::miningTags);
         ModGameTests.add("content/recipes", ContentTests::recipes);
         ModGameTests.add("content/names_in_both_languages", ContentTests::translations);
-        // block.uocraft.server is in neither language file
-        ModGameTests.addKnownBug("content/server_block_has_a_name", ContentTests::serverName);
         ModGameTests.add("content/coffee_gives_its_effects", ContentTests::coffeeEffects);
         ModGameTests.add("content/eii_structure_loads", ContentTests::structure);
         ModGameTests.add("content/ip_teacher_spawns", ContentTests::teacher);
@@ -99,17 +97,8 @@ final class ContentTests {
 
         for (var item : ModItems.ITEMS.getEntries()) {
             String key = item.get().getDescriptionId();
-            if (item.get() == ModBlocks.SERVER_BLOCK.get().asItem()) {
-                continue; // See serverName
-            }
             helper.assertTrue(english.has(key), "missing name " + key);
         }
-        helper.succeed();
-    }
-
-    private static void serverName(GameTestHelper helper) {
-        String key = ModBlocks.SERVER_BLOCK.get().getDescriptionId();
-        helper.assertTrue(language("es_es").has(key) && language("en_us").has(key), "missing name " + key);
         helper.succeed();
     }
 
