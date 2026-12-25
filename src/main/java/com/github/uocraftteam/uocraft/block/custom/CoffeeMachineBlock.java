@@ -129,7 +129,7 @@ public final class CoffeeMachineBlock extends Block {
         if (!level.isClientSide()) {
             level.setBlock(upperPos, upperState.setValue(COFFEES_REMAINING, upperState.getValue(COFFEES_REMAINING) + 1), Block.UPDATE_ALL);
             stack.consume(BEANS_PER_COFFEE, player);
-            level.playSound(null, pos, SoundEvents.COMPOSTER_FILL_SUCCESS, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound(null, pos, SoundEvents.GRINDSTONE_USE, SoundSource.BLOCKS, 1.0F, 1.0F);
         }
         return InteractionResult.SUCCESS;
     }
@@ -152,6 +152,7 @@ public final class CoffeeMachineBlock extends Block {
                     coffeeDropPos.getZ(),
                     new ItemStack(ModItems.COFFEE.get())
             );
+            level.playSound(null, pos, SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS, 1.0F, 1.0F);
         }
         return InteractionResult.SUCCESS;
     }
