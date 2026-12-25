@@ -64,15 +64,6 @@ public final class ModRecipeProvider extends RecipeProvider {
                     .pattern(" I ")
                     .unlockedBy("has_redstone", has(Items.REDSTONE)),
 
-            this.shaped(RecipeCategory.REDSTONE, ModBlocks.COFFEE_MACHINE.get(), 1)
-                    .define('I', Items.IRON_BLOCK)
-                    .define('L', Items.LAPIS_BLOCK)
-                    .define('K', Items.DRIED_KELP)
-                    .pattern("LK")
-                    .pattern("IK")
-                    .pattern("KK")
-                    .unlockedBy("has_redstone", has(Items.REDSTONE)),
-
             this.shaped(RecipeCategory.DECORATIONS, ModBlocks.GREEN_SEMINAR_TABLE.get(), 3)
                     .define('I', Items.IRON_INGOT)
                     .define('G', Items.DYE.pick(DyeColor.GREEN))

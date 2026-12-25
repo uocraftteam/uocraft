@@ -32,7 +32,7 @@ Versions (Minecraft, NeoForge, mod version) and mod metadata live in `gradle.pro
 
 **Stateful blocks** (`block/custom/`) keep their state in blockstate properties, not block entities:
 - `ComputerBlock` is a tower with optional `mouse`, `keyboard` and `monitor` properties, added by using the item on it and removed by using it without an item. `connected_to_server` is set in `updateShape` when a server block is directly behind the computer (opposite `FACING`). The model is a multipart that picks the lit monitor when connected.
-- `CoffeeMachineBlock` is two blocks tall (`HALF`), with one shared `coffees_remaining` count stored on the upper half (the lower half stays at 0). Either half dispenses, and 16 cocoa beans in hand add one coffee. The upper half shows the count as a battery on its sides. Breaking it drops nothing.
+- `CoffeeMachineBlock` is two blocks tall (`HALF`), with one shared `coffees_remaining` count stored on the upper half (the lower half stays at 0). Either half dispenses, and 16 cocoa beans in hand add one coffee. The upper half shows the count as a battery on its sides. Breaking it drops nothing. It is meant to be rare and exclusive, because its coffee gives Speed III (overpowered): do not add a recipe or a drop for it, and be sparing with any new way to get the machine or coffee.
 - `ServerBlock` has a `ServerBlockEntity`, currently an empty placeholder.
 
 New blockstate properties must also be handled in `ModModelProvider`.

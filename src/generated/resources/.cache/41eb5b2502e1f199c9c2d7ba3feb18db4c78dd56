@@ -1,7 +1,6 @@
-// 26.4.1	2026-12-25T22:21:54.3375002	uocraft-global/Registries for Reloadable (uocraft[0]): [uocraft]
+// 26.4.1	2026-12-25T22:27:15.3718007	uocraft-global/Registries for Reloadable (uocraft[0]): [uocraft]
 126c583db452d7ea7dbb44e6ceb631cd94c013b5 data/uocraft/advancement/recipes/building_blocks/eii_block.json
 056073a4eb52ff506130cbe51b0068e977866a3a data/uocraft/advancement/recipes/decorations/green_seminar_table.json
-bcb8b9211f352bb9c46b57a250d014c0705eaafe data/uocraft/advancement/recipes/redstone/coffee_machine.json
 a7508d583721a3739f725bec1b459813601a55f0 data/uocraft/advancement/recipes/redstone/computer.json
 8f3863d052897bb0bf1972175a41c7c122e4fa12 data/uocraft/advancement/recipes/redstone/keyboard.json
 b6966cdc867ef5f2f760ebc9e5c09513ca3038ee data/uocraft/advancement/recipes/redstone/monitor.json
@@ -11,7 +10,6 @@ b6966cdc867ef5f2f760ebc9e5c09513ca3038ee data/uocraft/advancement/recipes/redsto
 47bf7da679e53cd1cb00edd725aa4218c6fc9b4a data/uocraft/loot_table/blocks/eii_block.json
 21369aeb501fb7f20e8427ba01f71231c926f916 data/uocraft/loot_table/blocks/green_seminar_table.json
 ec2c34e0828c29f3fb11a655135a491b3cf73416 data/uocraft/loot_table/blocks/server.json
-3168167a5c930f4f0ec6677ec3aa8859f2a89b2e data/uocraft/recipe/coffee_machine.json
 ecc8621b8cf2ea4f4fdd0175032737ed15b7e6ed data/uocraft/recipe/computer.json
 1bf4053df06986201bd2c9529af5baa7b1f3f04c data/uocraft/recipe/eii_block.json
 20721a0edc5f55cf248fe784933013228a1f2eb9 data/uocraft/recipe/green_seminar_table.json

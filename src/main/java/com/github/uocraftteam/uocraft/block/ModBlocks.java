@@ -47,6 +47,10 @@ public final class ModBlocks {
                     .noOcclusion()
             ));
 
+    /**
+     * Meant to be rare and exclusive: its coffee gives Speed III, which is overpowered.
+     * That is why it has no recipe and drops nothing when broken. Keep it that way.
+     */
     public static final DeferredBlock<Block> COFFEE_MACHINE = registerBlock("coffee_machine",
             identifier -> new CoffeeMachineBlock(BlockBehaviour.Properties.of()
                     .setId(ResourceKey.create(Registries.BLOCK, identifier))
