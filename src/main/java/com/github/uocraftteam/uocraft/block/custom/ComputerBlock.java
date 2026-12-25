@@ -1,9 +1,12 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
+import com.github.uocraftteam.uocraft.Uocraft;
 import com.github.uocraftteam.uocraft.block.ModBlocks;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -111,6 +114,13 @@ public final class ComputerBlock extends Block {
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
         if (!level.isClientSide() && stack.is(ModItems.KEYBOARD.get()) && !state.getValue(KEYBOARD)) {
             level.setBlock(pos, state.setValue(KEYBOARD, true), Block.UPDATE_ALL);
+
+            /*if (level.getBlockState(pos.relative(state.getValue(FACING).getOpposite())).is(ModBlocks.SERVER_BLOCK)) {
+                return state.setValue(CONNECTED_TO_SERVER, true);
+            } else {
+                return state.setValue(CONNECTED_TO_SERVER, false);
+            }*/
+
             if (!player.isCreative()) {
                 stack.shrink(1);
             }
@@ -164,17 +174,15 @@ public final class ComputerBlock extends Block {
     }
 
     @Override
-    public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity, ItemStack tool) {
-        if (!level.isClientSide()) {
-            if (state.getValue(ComputerBlock.KEYBOARD)) {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.KEYBOARD.get()));
-            }
-            if (state.getValue(ComputerBlock.MOUSE)) {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.MOUSE.get()));
-            }
-            if (state.getValue(ComputerBlock.MONITOR)) {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.MONITOR.get()));
-            }
+    public void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity, ItemStack tool) {
+        if (state.getValue(ComputerBlock.KEYBOARD)) {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.KEYBOARD.get()));
+        }
+        if (state.getValue(ComputerBlock.MOUSE)) {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.MOUSE.get()));
+        }
+        if (state.getValue(ComputerBlock.MONITOR)) {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.MONITOR.get()));
         }
         super.playerDestroy(level, player, pos, state, blockEntity, tool);
     }
@@ -182,9 +190,10 @@ public final class ComputerBlock extends Block {
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
         if (level.getBlockState(pos.relative(state.getValue(FACING).getOpposite())).is(ModBlocks.SERVER_BLOCK)) {
-            state.setValue(CONNECTED_TO_SERVER, true);
+            return state.setValue(CONNECTED_TO_SERVER, true);
+        } else {
+            return state.setValue(CONNECTED_TO_SERVER, false);
         }
-
-        return super.updateShape(state, level, scheduledTickAccess, pos, direction, neighborPos, neighborState, random);
     }
+
 }

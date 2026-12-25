@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "uocraft:monitor"
+        "recipes": "uocraft:monitor"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

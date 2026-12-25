@@ -11,7 +11,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -32,8 +32,8 @@ public final class ModBlocks {
                     .setId(ResourceKey.create(Registries.BLOCK, identifier))
                     .destroyTime(1.5f)
                     .explosionResistance(6.0f)
-                    .sound(SoundType.STONE)
-                    .lightLevel(state -> state.getValue(ComputerBlock.KEYBOARD) && state.getValue(ComputerBlock.MOUSE) && state.getValue(ComputerBlock.MONITOR)? 2 : 0)
+                    .sound(BlockSoundSets.STONE)
+                    .lightLevel(state -> state.getValue(ComputerBlock.CONNECTED_TO_SERVER) && state.getValue(ComputerBlock.MONITOR) && state.getValue(ComputerBlock.KEYBOARD) && state.getValue(ComputerBlock.MOUSE)? 6 : 0)
                     .noOcclusion()
             ));
 
@@ -42,7 +42,7 @@ public final class ModBlocks {
                     .setId(ResourceKey.create(Registries.BLOCK, identifier))
                     .destroyTime(1.0f)
                     .explosionResistance(3.0f)
-                    .sound(SoundType.WOOD)
+                    .sound(BlockSoundSets.WOOD)
                     .lightLevel(state -> 2)
                     .noOcclusion()
             ));
@@ -52,7 +52,7 @@ public final class ModBlocks {
                     .setId(ResourceKey.create(Registries.BLOCK, identifier))
                     .destroyTime(1.5f)
                     .explosionResistance(6.0f)
-                    .sound(SoundType.STONE)
+                    .sound(BlockSoundSets.STONE)
             ));
 
     public static final DeferredBlock<Block> SERVER_BLOCK = registerBlock("server",
@@ -60,7 +60,7 @@ public final class ModBlocks {
                     .setId(ResourceKey.create(Registries.BLOCK, identifier))
                     .destroyTime(1.5f)
                     .explosionResistance(6.0f)
-                    .sound(SoundType.STONE)
+                    .sound(BlockSoundSets.STONE)
             ));
 
     private static DeferredBlock<@NotNull Block> registerBlock(String name, Function<Identifier, ? extends Block> func){

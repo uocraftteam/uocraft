@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "uocraft:keyboard"
+        "recipes": "uocraft:keyboard"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

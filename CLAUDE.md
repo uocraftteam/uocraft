@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+UOCraft is a NeoForge mod (Minecraft 26.4.1, Java 25, mod id `uocraft`) made by and for students of the University of Oviedo. Code is written in English; in-game text is maintained in both Spanish (`es_es.json`) and English (`en_us.json`).
+
+## Commands
+
+Use `gradlew.bat` on Windows, `./gradlew` elsewhere.
+
+- `./gradlew build`: compile and package the mod jar (`build/libs/`)
+- `./gradlew compileJava`: quick compile check
+- `./gradlew runClient`: launch the game with the mod
+- `./gradlew runServer`: launch a dedicated server (no GUI)
+- `./gradlew runData`: regenerate `src/generated/resources/`
+
+There are no unit tests, game tests or linter. A `runGameTestServer` run is configured, but no game tests are registered.
+
+Versions (Minecraft, NeoForge, mod version) and mod metadata live in `gradle.properties`. They are expanded into `src/main/templates/META-INF/neoforge.mods.toml` at build time, so don't hardcode them there.
+
+## Architecture
+
+**Registration.** `Uocraft` (the `@Mod` class) passes the mod event bus to one static `registerX(IEventBus)` method per registry holder: `ModBlocks`, `ModItems`, `ModSounds`, `ModCreativeModTabs`, `ModEntities`, `ModBlockEntities`. Each holder owns a `DeferredRegister`; a new holder must be wired into that constructor. `ModBlocks.registerBlock` also registers the matching block item into `ModItems.ITEMS`, so blocks need no separate item. Block properties must call `setId(...)`.
+
+**Events.** `@EventBusSubscriber` classes: `ModEvents` (common, e.g. entity attributes), `ModClientEvents` (client only, e.g. entity renderers, registered in `ClientRegistries.ENTITY_RENDERER` under the entity type's id), `DataGenerators` and `Config`. Keep client-only classes out of common code. `Config` is still the NeoForge template example and nothing uses its values.
+
+**Resources come from two places**, both on the main resource path:
+- `src/generated/resources/` is `runData` output and is committed. Never edit it by hand; change the provider in `datagen/` and rerun. It covers blockstates, item models, simple block models, loot tables, recipes and mineable tags.
+- `src/main/resources/` is handwritten: textures, lang files, sounds, the jukebox song, the `eii` structure (NBT plus worldgen JSON), and the custom block models (`computer_*`, `green_seminar_table`) that `ModModelProvider` references by name.
+
+`ModDataPackProvider` exists but is not hooked up in `DataGenerators`; worldgen and jukebox data are handwritten JSON.
+
+**Stateful blocks** (`block/custom/`) keep their state in blockstate properties, not block entities:
+- `ComputerBlock` is a tower with optional `mouse`, `keyboard` and `monitor` properties, added by using the item on it and removed by using it without an item. `connected_to_server` is set in `updateShape` when a server block is directly behind the computer (opposite `FACING`). The model is a multipart that picks the lit monitor when connected.
+- `CoffeeMachineBlock` is two blocks tall (`HALF`), with `coffees_remaining` tracked separately on each half. Its loot table only drops from the lower half.
+- `ServerBlock` has a `ServerBlockEntity`, currently an empty placeholder.
+
+New blockstate properties must also be handled in `ModModelProvider`.
+
+## Adding a block or item
+
+1. Register it in `ModBlocks` or `ModItems`.
+2. Add it to the list in `ModCreativeModTabs`.
+3. Add its model in `ModModelProvider`; for blocks, also add loot in `ModBlockLoot` (datagen fails for any registered block without loot) and tags in `ModBlockTagProvider`. Add recipes in `ModRecipeProvider`.
+4. Add the texture and the names in both lang files.
+5. Run `runData` and commit the generated files.
+
+Classes are declared `final` by convention to prevent unintended subclassing.

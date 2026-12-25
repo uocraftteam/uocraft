@@ -10,8 +10,8 @@ import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
 import net.minecraft.client.data.models.model.*;
-import net.minecraft.client.renderer.block.model.Variant;
-import net.minecraft.client.renderer.block.model.VariantMutator;
+import net.minecraft.client.renderer.block.dispatch.Variant;
+import net.minecraft.client.renderer.block.dispatch.VariantMutator;
 import net.minecraft.core.Direction;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
@@ -31,7 +31,7 @@ public final class ModModelProvider extends ModelProvider {
     ItemModelGenerators itemModels;
 
     public ModModelProvider(PackOutput output) {
-        super(output, Uocraft.MODID);
+        super(output);
     }
 
     @Override
@@ -41,11 +41,11 @@ public final class ModModelProvider extends ModelProvider {
 
         Block eii_block = ModBlocks.EII_BLOCK.get();
         blockModels.blockStateOutput.accept(createSimpleBlock(eii_block,
-                BlockModelGenerators.plainVariant(TexturedModel.CUBE_TOP_BOTTOM.create(eii_block, blockModels.modelOutput))));
+                BlockModelGenerators.plainVariant(TexturedModel.CUBE_BOTTOM_TOP.create(eii_block, blockModels.modelOutput))));
 
         Block server_block = ModBlocks.SERVER_BLOCK.get();
         blockModels.blockStateOutput.accept(createSimpleBlock(server_block,
-                BlockModelGenerators.plainVariant(TexturedModel.CUBE_TOP_BOTTOM.create(server_block, blockModels.modelOutput))));
+                BlockModelGenerators.plainVariant(TexturedModel.CUBE_BOTTOM_TOP.create(server_block, blockModels.modelOutput))));
 
         generateComputerModel(blockModels);
         generateTableModels(blockModels);
@@ -103,8 +103,6 @@ public final class ModModelProvider extends ModelProvider {
 
     private void generateComputerModel(@NotNull BlockModelGenerators blockModels) {
         Block computer = ModBlocks.COMPUTER.get();
-
-        Identifier computer_lit_texture = TextureMapping.getBlockTexture(ModBlocks.COMPUTER.get(), "_lit");
 
         Identifier computer_tower_modelLoc = this.modLocation("block/computer_tower");
         Identifier computer_keyboard_modelLoc = this.modLocation("block/computer_keyboard");

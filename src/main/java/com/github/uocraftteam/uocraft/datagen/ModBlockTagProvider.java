@@ -9,15 +9,15 @@ import net.neoforged.neoforge.common.data.BlockTagsProvider;
 import java.util.concurrent.CompletableFuture;
 
 public final class ModBlockTagProvider extends BlockTagsProvider {
-    public ModBlockTagProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider, String modId) {
-        super(output, lookupProvider, modId);
+    public ModBlockTagProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider) {
+        super(output, lookupProvider);
     }
 
     @Override
     protected void addTags(HolderLookup.Provider provider) {
         tag(BlockTags.MINEABLE_WITH_PICKAXE)
-                .add(ModBlocks.EII_BLOCK.get());
+                .add(ModBlocks.EII_BLOCK.key());
         tag(BlockTags.MINEABLE_WITH_AXE)
-                .add(ModBlocks.GREEN_SEMINAR_TABLE.get());
+                .add(ModBlocks.GREEN_SEMINAR_TABLE.key());
     }
 }

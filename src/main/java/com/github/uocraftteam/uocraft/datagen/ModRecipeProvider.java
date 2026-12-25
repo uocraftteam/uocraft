@@ -2,21 +2,21 @@ package com.github.uocraftteam.uocraft.datagen;
 
 import com.github.uocraftteam.uocraft.block.ModBlocks;
 import com.github.uocraftteam.uocraft.item.ModItems;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.data.PackOutput;
+import net.minecraft.advancements.Advancement;
 import net.minecraft.data.recipes.RecipeCategory;
-import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.data.recipes.RecipeProvider;
+import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 public final class ModRecipeProvider extends RecipeProvider {
-    protected ModRecipeProvider(HolderLookup.Provider registries, RecipeOutput output) {
-        super(registries, output);
+    protected ModRecipeProvider(BootstrapContext<Recipe<?>> recipes, BootstrapContext<Advancement> advancements) {
+        super(recipes, advancements);
     }
 
     @Override
@@ -75,7 +75,7 @@ public final class ModRecipeProvider extends RecipeProvider {
 
             this.shaped(RecipeCategory.DECORATIONS, ModBlocks.GREEN_SEMINAR_TABLE.get(), 3)
                     .define('I', Items.IRON_INGOT)
-                    .define('G', Items.GREEN_DYE)
+                    .define('G', Items.DYE.pick(DyeColor.GREEN))
                     .define('P', ItemTags.PLANKS)
                     .pattern("PGP")
                     .pattern("I I")
@@ -87,22 +87,5 @@ public final class ModRecipeProvider extends RecipeProvider {
             recipe.save(this.output);
         }
 
-    }
-
-    public static class Runner extends RecipeProvider.Runner {
-        // Get the parameters from the `GatherDataEvent`s.
-        public Runner(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider) {
-            super(output, lookupProvider);
-        }
-
-        @Override
-        protected RecipeProvider createRecipeProvider(HolderLookup.Provider provider, RecipeOutput output) {
-            return new ModRecipeProvider(provider, output);
-        }
-
-        @Override
-        public String getName() {
-            return "Uocraft Recipes";
-        }
     }
 }

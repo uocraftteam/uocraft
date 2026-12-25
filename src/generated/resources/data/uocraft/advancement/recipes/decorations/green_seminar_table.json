@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "uocraft:green_seminar_table"
+        "recipes": "uocraft:green_seminar_table"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

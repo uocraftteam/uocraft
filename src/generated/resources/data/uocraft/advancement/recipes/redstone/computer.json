@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "uocraft:computer"
+        "recipes": "uocraft:computer"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

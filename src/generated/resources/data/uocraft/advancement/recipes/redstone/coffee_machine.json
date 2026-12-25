@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "uocraft:coffee_machine"
+        "recipes": "uocraft:coffee_machine"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

@@ -18,14 +18,14 @@ public final class Uocraft {
     // Define mod id in a common place for everything to reference
     public static final String MODID = "uocraft";
     // Directly reference a slf4j logger
-    private static final Logger LOGGER = LogUtils.getLogger();
+    public static final Logger LOGGER = LogUtils.getLogger();
 
     // The constructor for the mod class is the first code that is run when your mod is loaded.
     // FML will recognize some parameter types like IEventBus or ModContainer and pass them in automatically.
     public Uocraft(IEventBus modEventBus, ModContainer modContainer) {
 
         // Register our mod's ModConfigSpec so that FML can create and load the config file for us
-        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.SPEC);
 
         ModBlocks.registerBlocks(modEventBus);
         ModItems.registerItems(modEventBus);
