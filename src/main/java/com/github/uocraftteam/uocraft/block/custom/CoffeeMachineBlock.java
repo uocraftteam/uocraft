@@ -31,6 +31,7 @@ public final class CoffeeMachineBlock extends Block {
 
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
+    /** Shared by the whole machine: only the value on the upper half counts, the lower half stays at 0. */
     public static final IntegerProperty COFFEES_REMAINING = IntegerProperty.create("coffees_remaining", 0, MAX_COFFEES);
 
     @Override
@@ -55,7 +56,7 @@ public final class CoffeeMachineBlock extends Block {
 
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
-        level.setBlockAndUpdate(pos.above(), state.setValue(HALF, DoubleBlockHalf.UPPER).setValue(COFFEES_REMAINING, 5));
+        level.setBlockAndUpdate(pos.above(), state.setValue(HALF, DoubleBlockHalf.UPPER).setValue(COFFEES_REMAINING, MAX_COFFEES));
     }
 
     @Override
@@ -108,31 +109,33 @@ public final class CoffeeMachineBlock extends Block {
 
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-        return use(stack, state, level, pos, hitResult);
+        return dispenseCoffee(state, level, pos);
     }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        return use(ItemStack.EMPTY, state, level, pos, hitResult);
+        return dispenseCoffee(state, level, pos);
     }
 
-    protected InteractionResult use(ItemStack stack, BlockState state, Level level, BlockPos pos, BlockHitResult hitResult) {
-        if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
+    private InteractionResult dispenseCoffee(BlockState state, Level level, BlockPos pos) {
+        BlockPos upperPos = state.getValue(HALF) == DoubleBlockHalf.UPPER ? pos : pos.above();
+        BlockState upperState = level.getBlockState(upperPos);
+        int coffeesRemaining = upperState.is(this) ? upperState.getValue(COFFEES_REMAINING) : 0;
+
+        if (coffeesRemaining == 0) {
+            return InteractionResult.PASS;
         }
-        if (state.getValue(this.COFFEES_REMAINING) > 0) {
-            level.setBlock(pos, state.setValue(COFFEES_REMAINING, state.getValue(COFFEES_REMAINING) - 1), 3);
-            Direction direction = state.getValue(FACING);
-            BlockPos coffeeDropPos = pos.relative(direction);
+
+        if (!level.isClientSide()) {
+            level.setBlock(upperPos, upperState.setValue(COFFEES_REMAINING, coffeesRemaining - 1), Block.UPDATE_ALL);
+            BlockPos coffeeDropPos = pos.relative(state.getValue(FACING));
             Containers.dropItemStack(level,
                     coffeeDropPos.getX(),
                     coffeeDropPos.getY(),
                     coffeeDropPos.getZ(),
                     new ItemStack(ModItems.COFFEE.get())
-                    );
-            return InteractionResult.SUCCESS;
-        } else {
-            return InteractionResult.PASS;
+            );
         }
+        return InteractionResult.SUCCESS;
     }
 }
