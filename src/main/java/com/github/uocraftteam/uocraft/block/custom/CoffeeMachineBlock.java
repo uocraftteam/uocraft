@@ -3,6 +3,7 @@ package com.github.uocraftteam.uocraft.block.custom;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -25,12 +26,12 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 public final class CoffeeMachineBlock extends Block {
     public static final int MAX_COFFEES = 5;
+    public static final int BEANS_PER_COFFEE = 16;
 
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
@@ -63,15 +64,6 @@ public final class CoffeeMachineBlock extends Block {
     }
 
     @Override
-    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
-        if (!level.isClientSide() && (player.isCreative() || !player.hasCorrectToolForDrops(state, level, pos))) {
-            preventDropFromBottomPart(level, pos, state, player);
-        }
-
-        return super.playerWillDestroy(level, pos, state, player);
-    }
-
-    @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
         DoubleBlockHalf half = state.getValue(HALF);
 
@@ -97,19 +89,6 @@ public final class CoffeeMachineBlock extends Block {
                 .setValue(COFFEES_REMAINING, 0));
     }
 
-    protected static void preventDropFromBottomPart(Level level, BlockPos pos, BlockState state, Player player) {
-        DoubleBlockHalf doubleblockhalf = (DoubleBlockHalf) state.getValue(HALF);
-        if (doubleblockhalf == DoubleBlockHalf.UPPER) {
-            BlockPos blockpos = pos.below();
-            BlockState blockstate = level.getBlockState(blockpos);
-            if (blockstate.is(state.getBlock()) && blockstate.getValue(HALF) == DoubleBlockHalf.LOWER) {
-                BlockState blockstate1 = blockstate.getFluidState().is(Fluids.WATER) ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
-                level.setBlock(blockpos, blockstate1, 35);
-                level.levelEvent(player, 2001, blockpos, Block.getId(blockstate));
-            }
-        }
-    }
-
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
         if (stack.is(Items.COCOA_BEANS)) {
@@ -127,7 +106,7 @@ public final class CoffeeMachineBlock extends Block {
         return state.getValue(HALF) == DoubleBlockHalf.UPPER ? pos : pos.above();
     }
 
-    /** One item fills the machine completely. */
+    /** Takes {@link #BEANS_PER_COFFEE} cocoa beans from the held stack and adds one coffee. */
     private InteractionResult refill(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player) {
         BlockPos upperPos = getUpperPos(state, pos);
         BlockState upperState = level.getBlockState(upperPos);
@@ -140,9 +119,16 @@ public final class CoffeeMachineBlock extends Block {
             return InteractionResult.CONSUME;
         }
 
+        if (!player.hasInfiniteMaterials() && stack.getCount() < BEANS_PER_COFFEE) {
+            if (!level.isClientSide()) {
+                player.sendOverlayMessage(Component.translatable("block.uocraft.coffee_machine.not_enough_beans", BEANS_PER_COFFEE));
+            }
+            return InteractionResult.CONSUME;
+        }
+
         if (!level.isClientSide()) {
-            level.setBlock(upperPos, upperState.setValue(COFFEES_REMAINING, MAX_COFFEES), Block.UPDATE_ALL);
-            stack.consume(1, player);
+            level.setBlock(upperPos, upperState.setValue(COFFEES_REMAINING, upperState.getValue(COFFEES_REMAINING) + 1), Block.UPDATE_ALL);
+            stack.consume(BEANS_PER_COFFEE, player);
             level.playSound(null, pos, SoundEvents.COMPOSTER_FILL_SUCCESS, SoundSource.BLOCKS, 1.0F, 1.0F);
         }
         return InteractionResult.SUCCESS;

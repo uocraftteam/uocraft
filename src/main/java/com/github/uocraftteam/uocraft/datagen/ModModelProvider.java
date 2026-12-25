@@ -20,6 +20,9 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class ModModelProvider extends ModelProvider {
     public static final PropertyDispatch<VariantMutator> HORIZONTAL_ROTATOR = PropertyDispatch.modify(BlockStateProperties.HORIZONTAL_FACING)
             .select(Direction.NORTH, BlockModelGenerators.NOP)
@@ -69,35 +72,26 @@ public final class ModModelProvider extends ModelProvider {
                 .put(TextureSlot.WEST, TextureMapping.getBlockTexture(ModBlocks.COFFEE_MACHINE.get(), "_side"))
                 .put(TextureSlot.UP, TextureMapping.getBlockTexture(ModBlocks.COFFEE_MACHINE.get(), "_top"));
         TextureMapping bottom_mapping = common_mapping.copy()
-                .put(TextureSlot.NORTH, TextureMapping.getBlockTexture(ModBlocks.COFFEE_MACHINE.get(), "_front_bottom"));
-        TextureMapping top_mapping = common_mapping.copy()
-                .put(TextureSlot.NORTH, TextureMapping.getBlockTexture(ModBlocks.COFFEE_MACHINE.get(), "_front_top"));
+                .put(TextureSlot.NORTH, TextureMapping.getBlockTexture(coffeeMachine, "_front_bottom"));
 
-        Identifier bottomId = ModelTemplates.CUBE.createWithSuffix(
-                coffeeMachine,
-                "_bottom",
-                bottom_mapping,
-                blockModels.modelOutput
-        );
-        Identifier topId = ModelTemplates.CUBE.createWithSuffix(
-                coffeeMachine,
-                "_top",
-                top_mapping,
-                blockModels.modelOutput
-        );
-        PropertyDispatch.C1<VariantMutator, Integer> coffeesRemainingDispatch = PropertyDispatch.modify(CoffeeMachineBlock.COFFEES_REMAINING);
+        Identifier bottomId = ModelTemplates.CUBE.createWithSuffix(coffeeMachine, "_bottom", bottom_mapping, blockModels.modelOutput);
+
+        // The upper half holds the coffee count and shows it as a battery on both sides
+        List<Identifier> topIds = new ArrayList<>();
         for (int i = 0; i <= CoffeeMachineBlock.MAX_COFFEES; i++) {
-            coffeesRemainingDispatch.select(i, BlockModelGenerators.NOP);
+            TextureMapping top_mapping = common_mapping.copy()
+                    .put(TextureSlot.NORTH, TextureMapping.getBlockTexture(coffeeMachine, "_front_top"))
+                    .put(TextureSlot.EAST, TextureMapping.getBlockTexture(coffeeMachine, "_side_" + i))
+                    .put(TextureSlot.WEST, TextureMapping.getBlockTexture(coffeeMachine, "_side_" + i));
+            topIds.add(ModelTemplates.CUBE.createWithSuffix(coffeeMachine, "_top_" + i, top_mapping, blockModels.modelOutput));
         }
 
         blockModels.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(
-                        coffeeMachine
-                ).with(PropertyDispatch.initial( CoffeeMachineBlock.HALF)
-                                .select(DoubleBlockHalf.UPPER, BlockModelGenerators.variant(new Variant(topId)))
-                                .select(DoubleBlockHalf.LOWER, BlockModelGenerators.variant(new Variant(bottomId)))
-                ).with(HORIZONTAL_ROTATOR
-                ).with(coffeesRemainingDispatch));
+                MultiVariantGenerator.dispatch(coffeeMachine)
+                        .with(PropertyDispatch.initial(CoffeeMachineBlock.HALF, CoffeeMachineBlock.COFFEES_REMAINING)
+                                .generate((half, coffees) -> BlockModelGenerators.variant(
+                                        new Variant(half == DoubleBlockHalf.UPPER ? topIds.get(coffees) : bottomId))))
+                        .with(HORIZONTAL_ROTATOR));
         this.itemModels.generateFlatItem(coffeeMachine.asItem(), ModelTemplates.FLAT_ITEM);
     }
 

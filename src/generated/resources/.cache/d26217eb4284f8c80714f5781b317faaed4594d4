@@ -1,5 +1,5 @@
-// 26.4.1	2026-12-25T20:28:39.3094987	uocraft-global/Model Definitions
-d1c629ad0dc62386bc4b50f3e504ee4ca997099d assets/uocraft/blockstates/coffee_machine.json
+// 26.4.1	2026-12-25T22:21:54.3405178	uocraft-global/Model Definitions
+4450980d46484e784cdcc08a1decd323b6a1bfcd assets/uocraft/blockstates/coffee_machine.json
 f425ab79736d7599e0b9506ff3990e0ec5fe8f54 assets/uocraft/blockstates/computer.json
 4f509651dd370c766dc9e0a973cce155a798eb94 assets/uocraft/blockstates/eii_block.json
 13c30db61a9f35d2f1ce1cd348fb757d35d1786a assets/uocraft/blockstates/green_seminar_table.json
@@ -15,7 +15,12 @@ b04cc24b18cf00594f762d3caae11731661bd96e assets/uocraft/items/mouse.json
 d298b3a00670d87aa716afd06a662b01a64e7601 assets/uocraft/items/music_disk_demasiado_java.json
 e3f1f13a2c2c1701677fb0c6ee238fec24125ece assets/uocraft/items/server.json
 29c44f84255dd06d2d19731d14dbdbfce430e584 assets/uocraft/models/block/coffee_machine_bottom.json
-020ccc1052dee23124f5afe0c7c652501cadb2f7 assets/uocraft/models/block/coffee_machine_top.json
+d1196ab87be5562254dcb0c6195732c4b2936eb1 assets/uocraft/models/block/coffee_machine_top_0.json
+4b2ef02e8298cafd148c81b9f85041633d3da026 assets/uocraft/models/block/coffee_machine_top_1.json
+0e1ccc4471daf8b98c9e6514b83c20d525c9eafa assets/uocraft/models/block/coffee_machine_top_2.json
+b78da1598519fc74d83ee991bc11e463e4492268 assets/uocraft/models/block/coffee_machine_top_3.json
+f0e3823cb0c1bdb1a6649e08ce406c1ab428def0 assets/uocraft/models/block/coffee_machine_top_4.json
+502b81abc1ad06f39744cc9f15778151c0f61545 assets/uocraft/models/block/coffee_machine_top_5.json
 7587b9d47098c19341ec6e5eaed1a766d7a0bd0b assets/uocraft/models/block/eii_block.json
 6d9ffb1fd5fb69f6bd027c33b07ed21e1cc94678 assets/uocraft/models/block/server.json
 23395dc1ec3d5adce5736528bc0a0799798b2693 assets/uocraft/models/item/coffee.json

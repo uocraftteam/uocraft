@@ -3,6 +3,7 @@
   "block.uocraft.computer": "Ordenador",
   "block.uocraft.green_seminar_table": "Mesa Verde de Seminario",
   "block.uocraft.coffee_machine": "Máquina de Café",
+  "block.uocraft.coffee_machine.not_enough_beans": "Necesitas %s granos de cacao para un café",
 
   "item.uocraft.keyboard": "Teclado",
   "item.uocraft.mouse": "Ratón",

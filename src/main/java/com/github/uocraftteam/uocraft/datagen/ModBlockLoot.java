@@ -1,13 +1,11 @@
 package com.github.uocraftteam.uocraft.datagen;
 
 import com.github.uocraftteam.uocraft.block.ModBlocks;
-import com.github.uocraftteam.uocraft.block.custom.CoffeeMachineBlock;
 import net.minecraft.core.Holder;
 import net.minecraft.data.loot.BlockLootSubProvider;
 import net.minecraft.data.loot.LootTableSubProvider;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Set;
@@ -24,10 +22,7 @@ public final class ModBlockLoot extends BlockLootSubProvider {
         this.dropSelf(ModBlocks.COMPUTER.get());
         this.dropSelf(ModBlocks.GREEN_SEMINAR_TABLE.get());
         this.dropSelf(ModBlocks.SERVER_BLOCK.get());
-        this.add(
-                ModBlocks.COFFEE_MACHINE.get(),
-                block -> createSinglePropConditionTable(block, CoffeeMachineBlock.HALF, DoubleBlockHalf.LOWER)
-        );
+        this.add(ModBlocks.COFFEE_MACHINE.get(), noDrop());
     }
     @Override
     protected @NonNull Iterable<Block> getKnownBlocks() {

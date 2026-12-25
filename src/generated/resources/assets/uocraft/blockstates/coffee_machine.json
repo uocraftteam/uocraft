@@ -5,21 +5,21 @@
       "y": 90
     },
     "coffees_remaining=0,facing=east,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_0",
       "y": 90
     },
     "coffees_remaining=0,facing=north,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom"
     },
     "coffees_remaining=0,facing=north,half=upper": {
-      "model": "uocraft:block/coffee_machine_top"
+      "model": "uocraft:block/coffee_machine_top_0"
     },
     "coffees_remaining=0,facing=south,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom",
       "y": 180
     },
     "coffees_remaining=0,facing=south,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_0",
       "y": 180
     },
     "coffees_remaining=0,facing=west,half=lower": {
@@ -27,7 +27,7 @@
       "y": 270
     },
     "coffees_remaining=0,facing=west,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_0",
       "y": 270
     },
     "coffees_remaining=1,facing=east,half=lower": {
@@ -35,21 +35,21 @@
       "y": 90
     },
     "coffees_remaining=1,facing=east,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_1",
       "y": 90
     },
     "coffees_remaining=1,facing=north,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom"
     },
     "coffees_remaining=1,facing=north,half=upper": {
-      "model": "uocraft:block/coffee_machine_top"
+      "model": "uocraft:block/coffee_machine_top_1"
     },
     "coffees_remaining=1,facing=south,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom",
       "y": 180
     },
     "coffees_remaining=1,facing=south,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_1",
       "y": 180
     },
     "coffees_remaining=1,facing=west,half=lower": {
@@ -57,7 +57,7 @@
       "y": 270
     },
     "coffees_remaining=1,facing=west,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_1",
       "y": 270
     },
     "coffees_remaining=2,facing=east,half=lower": {
@@ -65,21 +65,21 @@
       "y": 90
     },
     "coffees_remaining=2,facing=east,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_2",
       "y": 90
     },
     "coffees_remaining=2,facing=north,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom"
     },
     "coffees_remaining=2,facing=north,half=upper": {
-      "model": "uocraft:block/coffee_machine_top"
+      "model": "uocraft:block/coffee_machine_top_2"
     },
     "coffees_remaining=2,facing=south,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom",
       "y": 180
     },
     "coffees_remaining=2,facing=south,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_2",
       "y": 180
     },
     "coffees_remaining=2,facing=west,half=lower": {
@@ -87,7 +87,7 @@
       "y": 270
     },
     "coffees_remaining=2,facing=west,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_2",
       "y": 270
     },
     "coffees_remaining=3,facing=east,half=lower": {
@@ -95,21 +95,21 @@
       "y": 90
     },
     "coffees_remaining=3,facing=east,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_3",
       "y": 90
     },
     "coffees_remaining=3,facing=north,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom"
     },
     "coffees_remaining=3,facing=north,half=upper": {
-      "model": "uocraft:block/coffee_machine_top"
+      "model": "uocraft:block/coffee_machine_top_3"
     },
     "coffees_remaining=3,facing=south,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom",
       "y": 180
     },
     "coffees_remaining=3,facing=south,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_3",
       "y": 180
     },
     "coffees_remaining=3,facing=west,half=lower": {
@@ -117,7 +117,7 @@
       "y": 270
     },
     "coffees_remaining=3,facing=west,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_3",
       "y": 270
     },
     "coffees_remaining=4,facing=east,half=lower": {
@@ -125,21 +125,21 @@
       "y": 90
     },
     "coffees_remaining=4,facing=east,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_4",
       "y": 90
     },
     "coffees_remaining=4,facing=north,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom"
     },
     "coffees_remaining=4,facing=north,half=upper": {
-      "model": "uocraft:block/coffee_machine_top"
+      "model": "uocraft:block/coffee_machine_top_4"
     },
     "coffees_remaining=4,facing=south,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom",
       "y": 180
     },
     "coffees_remaining=4,facing=south,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_4",
       "y": 180
     },
     "coffees_remaining=4,facing=west,half=lower": {
@@ -147,7 +147,7 @@
       "y": 270
     },
     "coffees_remaining=4,facing=west,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_4",
       "y": 270
     },
     "coffees_remaining=5,facing=east,half=lower": {
@@ -155,21 +155,21 @@
       "y": 90
     },
     "coffees_remaining=5,facing=east,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_5",
       "y": 90
     },
     "coffees_remaining=5,facing=north,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom"
     },
     "coffees_remaining=5,facing=north,half=upper": {
-      "model": "uocraft:block/coffee_machine_top"
+      "model": "uocraft:block/coffee_machine_top_5"
     },
     "coffees_remaining=5,facing=south,half=lower": {
       "model": "uocraft:block/coffee_machine_bottom",
       "y": 180
     },
     "coffees_remaining=5,facing=south,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_5",
       "y": 180
     },
     "coffees_remaining=5,facing=west,half=lower": {
@@ -177,7 +177,7 @@
       "y": 270
     },
     "coffees_remaining=5,facing=west,half=upper": {
-      "model": "uocraft:block/coffee_machine_top",
+      "model": "uocraft:block/coffee_machine_top_5",
       "y": 270
     }
   }

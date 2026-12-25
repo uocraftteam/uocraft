@@ -3,6 +3,7 @@
   "block.uocraft.computer": "Computer",
   "block.uocraft.green_seminar_table": "Green Seminar Table",
   "block.uocraft.coffee_machine": "Coffee Machine",
+  "block.uocraft.coffee_machine.not_enough_beans": "You need %s cocoa beans for one coffee",
 
   "item.uocraft.keyboard": "Keyboard",
   "item.uocraft.mouse": "Mouse",

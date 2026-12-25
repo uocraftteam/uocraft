@@ -1,25 +1,4 @@
 {
   "type": "minecraft:block",
-  "pools": [
-    {
-      "condition": {
-        "type": "minecraft:survives_explosion"
-      },
-      "entries": [
-        {
-          "type": "minecraft:item",
-          "condition": {
-            "type": "minecraft:match_block",
-            "blocks": "uocraft:coffee_machine",
-            "state": {
-              "half": "lower"
-            }
-          },
-          "name": "uocraft:coffee_machine"
-        }
-      ],
-      "rolls": 1
-    }
-  ],
   "random_sequence": "uocraft:blocks/coffee_machine"
 }
