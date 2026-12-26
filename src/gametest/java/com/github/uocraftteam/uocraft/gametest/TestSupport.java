@@ -52,7 +52,12 @@ final class TestSupport {
 
     /** Places the held block item on the floor under {@link #POS}. */
     static void placeHeld(GameTestHelper helper, FakePlayer player) {
-        BlockPos floor = helper.absolutePos(POS.below());
+        placeHeldOn(helper, player, POS.below());
+    }
+
+    /** Places the held block item on top of the block at {@code pos}. */
+    static void placeHeldOn(GameTestHelper helper, FakePlayer player, BlockPos pos) {
+        BlockPos floor = helper.absolutePos(pos);
         player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false));
     }

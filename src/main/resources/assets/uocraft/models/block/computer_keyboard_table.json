@@ -1,0 +1,78 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "pc_case": "uocraft:block/pc_case",
+    "pc_keys": "uocraft:block/pc_keys",
+    "particle": "uocraft:block/pc_case"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        0.25,
+        3
+      ],
+      "to": [
+        13,
+        1,
+        7
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            0.75
+          ],
+          "texture": "#pc_case"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            0.75
+          ],
+          "texture": "#pc_case"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            4,
+            0.75
+          ],
+          "texture": "#pc_case"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            4,
+            0.75
+          ],
+          "texture": "#pc_case"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#pc_keys"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            4
+          ],
+          "texture": "#pc_case"
+        }
+      }
+    }
+  ]
+}

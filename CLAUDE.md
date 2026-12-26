@@ -29,12 +29,13 @@ Versions (Minecraft, NeoForge, mod version) and mod metadata live in `gradle.pro
 
 **Resources come from two places**, both on the main resource path:
 - `src/generated/resources/` is `runData` output and is committed. Never edit it by hand; change the provider in `datagen/` and rerun. It covers blockstates, item models, simple block models, loot tables, recipes and mineable tags.
-- `src/main/resources/` is handwritten: textures, lang files, sounds, the jukebox song, the `eii` structure (NBT plus worldgen JSON), and the custom block models (`computer_*`, `green_seminar_table`) that `ModModelProvider` references by name.
+- `src/main/resources/` is handwritten: textures, lang files, sounds, the jukebox song, the `eii` structure (NBT plus worldgen JSON), and the custom block models (`computer_*`, `green_seminar_table*`) that `ModModelProvider` references by name.
 
 `ModDataPackProvider` exists but is not hooked up in `DataGenerators`; worldgen and jukebox data are handwritten JSON.
 
 **Stateful blocks** (`block/custom/`) keep their state in blockstate properties, not block entities:
-- `ComputerBlock` is a tower with optional `mouse`, `keyboard` and `monitor` properties, added by using the item on it and removed by using it without an item. `connected_to_server` is set in `updateShape` when a server block is directly behind the computer (opposite `FACING`). The model is a multipart that picks the lit monitor when connected.
+- `ComputerBlock` is a tower with optional `mouse`, `keyboard` and `monitor` properties, added by using the item on it and removed by using it without an item. `connected_to_server` is true when a server block is directly behind the computer (opposite `FACING`) or the table below has `network`. On a table (`on_table`) the tower hangs under it, and the computer falls off as items if the table goes away. The model is a multipart; the screen is off without keyboard and mouse, then shows "no network" or the desktop.
+- `TableBlock` joins same-facing tables at its sides (`joined_cw`, `joined_ccw`), dropping the inner legs. A server next to any table of the row sets `network` on all of them (recomputed in a scheduled tick).
 - `CoffeeMachineBlock` is two blocks tall (`HALF`), with one shared `coffees_remaining` count stored on the upper half (the lower half stays at 0). Either half dispenses, and 16 cocoa beans in hand add one coffee. The upper half shows the count as a battery on its sides. Breaking it drops nothing. It is meant to be rare and exclusive, because its coffee gives Speed III (overpowered): do not add a recipe or a drop for it, and be sparing with any new way to get the machine or coffee.
 - `ServerBlock` has a `ServerBlockEntity`, currently an empty placeholder.
 

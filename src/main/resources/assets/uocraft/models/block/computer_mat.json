@@ -1,0 +1,77 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "pc_mat": "uocraft:block/pc_mat",
+    "particle": "uocraft:block/pc_mat"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        2
+      ],
+      "to": [
+        15,
+        0.25,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            14,
+            0.25
+          ],
+          "texture": "#pc_mat"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            14,
+            0.25
+          ],
+          "texture": "#pc_mat"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            0.25
+          ],
+          "texture": "#pc_mat"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            0.25
+          ],
+          "texture": "#pc_mat"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            14,
+            8
+          ],
+          "texture": "#pc_mat"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            14,
+            8
+          ],
+          "texture": "#pc_mat"
+        }
+      }
+    }
+  ]
+}

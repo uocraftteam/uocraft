@@ -43,7 +43,6 @@ public final class ModBlocks {
                     .destroyTime(1.0f)
                     .explosionResistance(3.0f)
                     .sound(BlockSoundSets.WOOD)
-                    .lightLevel(state -> 2)
                     .noOcclusion()
             ));
 

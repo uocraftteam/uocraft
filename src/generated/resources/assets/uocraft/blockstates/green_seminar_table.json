@@ -1,19 +1,117 @@
 {
-  "variants": {
-    "facing=east": {
-      "model": "uocraft:block/green_seminar_table",
-      "y": 90
+  "multipart": [
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_top"
+      },
+      "when": {
+        "facing": "north"
+      }
     },
-    "facing=north": {
-      "model": "uocraft:block/green_seminar_table"
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_cw"
+      },
+      "when": {
+        "facing": "north",
+        "joined_cw": "false"
+      }
     },
-    "facing=south": {
-      "model": "uocraft:block/green_seminar_table",
-      "y": 180
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_ccw"
+      },
+      "when": {
+        "facing": "north",
+        "joined_ccw": "false"
+      }
     },
-    "facing=west": {
-      "model": "uocraft:block/green_seminar_table",
-      "y": 270
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_top",
+        "y": 180
+      },
+      "when": {
+        "facing": "south"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_cw",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "joined_cw": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_ccw",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "joined_ccw": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_top",
+        "y": 270
+      },
+      "when": {
+        "facing": "west"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_cw",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "joined_cw": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_ccw",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "joined_ccw": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_top",
+        "y": 90
+      },
+      "when": {
+        "facing": "east"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_cw",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "joined_cw": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/green_seminar_table_legs_ccw",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "joined_ccw": "false"
+      }
     }
-  }
+  ]
 }

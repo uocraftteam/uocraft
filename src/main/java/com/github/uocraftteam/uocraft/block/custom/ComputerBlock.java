@@ -42,36 +42,17 @@ public final class ComputerBlock extends Block {
     public static final BooleanProperty MONITOR = BooleanProperty.create("monitor");
     public static final BooleanProperty CONNECTED_TO_SERVER = BooleanProperty.create("connected_to_server");
 
-    public static final VoxelShape SHAPE_NORTH = Shapes.or(
-            Block.box(0.0,0.0, 2.0, 4.0, 10.0, 14.0)
-    );
-    public static final VoxelShape SHAPE_NORTH_MONITOR = Shapes.or(
-            SHAPE_NORTH,
-            Block.box(5.0, 2.0, 11.0, 15.0, 9.0, 13.0)
-    );
-    public static final VoxelShape SHAPE_WEST = Shapes.or(
-            Block.box(2.0,0.0, 12.0, 14.0, 10.0, 16.0)
-    );
-    public static final VoxelShape SHAPE_WEST_MONITOR = Shapes.or(
-            SHAPE_WEST,
-            Block.box(11.0, 2.0, 1.0, 13.0, 9.0, 11.0)
-    );
-    public static final VoxelShape SHAPE_SOUTH = Shapes.or(
-            Block.box(12.0,0.0, 2.0, 16.0, 10.0, 14.0)
-    );
-    public static final VoxelShape SHAPE_SOUTH_MONITOR = Shapes.or(
-            SHAPE_SOUTH,
-            Block.box(1.0, 2.0, 3.0, 11.0, 9.0, 5.0)
-    );
-    public static final VoxelShape SHAPE_EAST = Shapes.or(
-            Block.box(2.0,0.0, 0.0, 14.0, 10.0, 4.0)
-    );
-    public static final VoxelShape SHAPE_EAST_MONITOR = Shapes.or(
-            SHAPE_EAST,
-            Block.box(3.0, 2.0, 5.0, 5.0, 9.0, 15.0)
-    );
+    /** The computer stands on a table: the tower hangs under it and the desktop is rearranged. */
+    public static final BooleanProperty ON_TABLE = BooleanProperty.create("on_table");
 
-
+    // All shapes are for a computer facing north
+    private static final VoxelShape FLOOR_TOWER = Block.box(0, 0, 4, 3, 10, 13);
+    private static final VoxelShape FLOOR_MONITOR = Block.box(4, 0, 11, 16, 11, 15);
+    private static final VoxelShape FLOOR_KEYBOARD = Block.box(6, 0, 3, 14, 1, 7);
+    private static final VoxelShape FLOOR_MOUSE = Block.box(3.5, 0, 4, 5.5, 1.5, 6.5);
+    // The mat keeps a bare computer on a table clickable
+    private static final VoxelShape TABLE_MAT = Block.box(1, 0, 2, 15, 1, 10);
+    private static final VoxelShape TABLE_MONITOR = Block.box(2, 0, 11, 14, 11, 15);
 
     public ComputerBlock(Properties properties) {
         super(properties);
@@ -81,37 +62,46 @@ public final class ComputerBlock extends Block {
                 .setValue(KEYBOARD, false)
                 .setValue(MONITOR, false)
                 .setValue(CONNECTED_TO_SERVER, false)
+                .setValue(ON_TABLE, false)
         );
     }
 
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING).add(MOUSE).add(KEYBOARD).add(MONITOR).add(CONNECTED_TO_SERVER);
+        builder.add(FACING).add(MOUSE).add(KEYBOARD).add(MONITOR).add(CONNECTED_TO_SERVER).add(ON_TABLE);
     }
 
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
 
         Direction facing = context.getHorizontalDirection().getOpposite();
-        BlockState behind = context.getLevel().getBlockState(context.getClickedPos().relative(facing.getOpposite()));
+        Level level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
 
         return this.defaultBlockState()
                 .setValue(FACING, facing)
                 .setValue(MOUSE, false)
                 .setValue(KEYBOARD, false)
                 .setValue(MONITOR, false)
-                .setValue(CONNECTED_TO_SERVER, behind.is(ModBlocks.SERVER_BLOCK));
+                .setValue(ON_TABLE, level.getBlockState(pos.below()).getBlock() instanceof TableBlock)
+                .setValue(CONNECTED_TO_SERVER, hasNetwork(level, pos, facing));
     }
 
     @Override
     protected @NotNull VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return switch (state.getValue(FACING)) {
-            case WEST  -> state.getValue(MONITOR) ? SHAPE_WEST_MONITOR  : SHAPE_WEST;
-            case EAST  -> state.getValue(MONITOR) ? SHAPE_EAST_MONITOR  : SHAPE_EAST;
-            case SOUTH -> state.getValue(MONITOR) ? SHAPE_SOUTH_MONITOR : SHAPE_SOUTH;
-            default    -> state.getValue(MONITOR) ? SHAPE_NORTH_MONITOR : SHAPE_NORTH;
-        };
+        boolean onTable = state.getValue(ON_TABLE);
+        VoxelShape shape = onTable ? TABLE_MAT : FLOOR_TOWER;
+        if (state.getValue(MONITOR)) {
+            shape = Shapes.or(shape, onTable ? TABLE_MONITOR : FLOOR_MONITOR);
+        }
+        if (!onTable && state.getValue(KEYBOARD)) {
+            shape = Shapes.or(shape, FLOOR_KEYBOARD);
+        }
+        if (!onTable && state.getValue(MOUSE)) {
+            shape = Shapes.or(shape, FLOOR_MOUSE);
+        }
+        return Shapes.rotateHorizontal(shape).get(state.getValue(FACING));
     }
 
     @Override
@@ -158,24 +148,45 @@ public final class ComputerBlock extends Block {
 
     @Override
     public void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity, ItemStack tool) {
-        if (state.getValue(ComputerBlock.KEYBOARD)) {
+        dropAccessories(level, pos, state);
+        super.playerDestroy(level, player, pos, state, blockEntity, tool);
+    }
+
+    private static void dropAccessories(Level level, BlockPos pos, BlockState state) {
+        if (state.getValue(KEYBOARD)) {
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.KEYBOARD.get()));
         }
-        if (state.getValue(ComputerBlock.MOUSE)) {
+        if (state.getValue(MOUSE)) {
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.MOUSE.get()));
         }
-        if (state.getValue(ComputerBlock.MONITOR)) {
+        if (state.getValue(MONITOR)) {
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(ModItems.MONITOR.get()));
         }
-        super.playerDestroy(level, player, pos, state, blockEntity, tool);
+    }
+
+    /** A server right behind gives network, and so does a table below that has it. */
+    private static boolean hasNetwork(LevelReader level, BlockPos pos, Direction facing) {
+        BlockState below = level.getBlockState(pos.below());
+        return level.getBlockState(pos.relative(facing.getOpposite())).is(ModBlocks.SERVER_BLOCK)
+                || below.getBlock() instanceof TableBlock && below.getValue(TableBlock.NETWORK);
     }
 
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
-        if (level.getBlockState(pos.relative(state.getValue(FACING).getOpposite())).is(ModBlocks.SERVER_BLOCK)) {
-            return state.setValue(CONNECTED_TO_SERVER, true);
-        } else {
-            return state.setValue(CONNECTED_TO_SERVER, false);
+        boolean tableBelow = level.getBlockState(pos.below()).getBlock() instanceof TableBlock;
+        if (state.getValue(ON_TABLE) && !tableBelow) {
+            scheduledTickAccess.scheduleTick(pos, this, 1); // The table is gone: fall off
+        }
+        return state
+                .setValue(ON_TABLE, state.getValue(ON_TABLE) || tableBelow)
+                .setValue(CONNECTED_TO_SERVER, hasNetwork(level, pos, state.getValue(FACING)));
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (state.getValue(ON_TABLE) && !(level.getBlockState(pos.below()).getBlock() instanceof TableBlock)) {
+            dropAccessories(level, pos, state);
+            level.destroyBlock(pos, true);
         }
     }
 

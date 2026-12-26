@@ -4,8 +4,10 @@ import com.github.uocraftteam.uocraft.Uocraft;
 import com.github.uocraftteam.uocraft.block.ModBlocks;
 import com.github.uocraftteam.uocraft.block.custom.CoffeeMachineBlock;
 import com.github.uocraftteam.uocraft.block.custom.ComputerBlock;
+import com.github.uocraftteam.uocraft.block.custom.TableBlock;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.client.data.models.*;
+import net.minecraft.client.data.models.blockstates.ConditionBuilder;
 import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
@@ -22,6 +24,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 public final class ModModelProvider extends ModelProvider {
     public static final PropertyDispatch<VariantMutator> HORIZONTAL_ROTATOR = PropertyDispatch.modify(BlockStateProperties.HORIZONTAL_FACING)
@@ -97,81 +100,72 @@ public final class ModModelProvider extends ModelProvider {
 
     private void generateComputerModel(@NotNull BlockModelGenerators blockModels) {
         Block computer = ModBlocks.COMPUTER.get();
-
-        Identifier computer_tower_modelLoc = this.modLocation("block/computer_tower");
-        Identifier computer_keyboard_modelLoc = this.modLocation("block/computer_keyboard");
-        Identifier computer_mouse_modelLoc = this.modLocation("block/computer_mouse");
-        Identifier computer_monitor_modelLoc = this.modLocation("block/computer_monitor");
-        Identifier computer_monitor_lit_modelLoc = this.modLocation("block/computer_monitor_lit");
-
-        Variant computer_tower = new Variant(computer_tower_modelLoc);
-        Variant computer_keyboard = new Variant(computer_keyboard_modelLoc);
-        Variant computer_mouse = new Variant(computer_mouse_modelLoc);
-        Variant computer_monitor = new Variant(computer_monitor_modelLoc);
-        Variant computer_monitor_lit = new Variant(computer_monitor_lit_modelLoc);
-
-        MultiPartGenerator computer_generator = MultiPartGenerator.multiPart(computer);
+        MultiPartGenerator generator = MultiPartGenerator.multiPart(computer);
 
         for (Direction direction : ComputerBlock.FACING.getPossibleValues()) {
-            VariantMutator rotation = getRotationMutator(direction);
+            for (boolean onTable : new boolean[]{false, true}) {
+                String tower = onTable ? "computer_tower_under" : "computer_tower";
+                String suffix = onTable ? "_table" : "";
 
-            computer_generator.with(
-                    BlockModelGenerators.condition().term(BlockStateProperties.HORIZONTAL_FACING, direction),
-                    BlockModelGenerators.variant(computer_tower).with(rotation)
-            );
-            computer_generator.with(
-                    BlockModelGenerators.condition()
-                            .term(BlockStateProperties.HORIZONTAL_FACING, direction)
-                            .term(ComputerBlock.KEYBOARD, true),
-                    BlockModelGenerators.variant(computer_keyboard).with(rotation)
-            );
-            computer_generator.with(
-                    BlockModelGenerators.condition()
-                            .term(BlockStateProperties.HORIZONTAL_FACING, direction)
-                            .term(ComputerBlock.MOUSE, true),
-                    BlockModelGenerators.variant(computer_mouse).with(rotation)
-            );
-            computer_generator.with(
-                    BlockModelGenerators.condition()
-                            .term(BlockStateProperties.HORIZONTAL_FACING, direction)
-                            .term(ComputerBlock.MONITOR, true)
-                            .term(ComputerBlock.CONNECTED_TO_SERVER, true)
-                    ,
-                    BlockModelGenerators.variant(computer_monitor_lit).with(rotation)
-            );
-            computer_generator.with(
-                    BlockModelGenerators.condition()
-                            .term(BlockStateProperties.HORIZONTAL_FACING, direction)
-                            .term(ComputerBlock.MONITOR, true)
-                            .term(ComputerBlock.CONNECTED_TO_SERVER, false)
-                    ,
-                    BlockModelGenerators.variant(computer_monitor).with(rotation)
-            );
+                computerPart(generator, direction, onTable, tower, c -> c.term(ComputerBlock.CONNECTED_TO_SERVER, false));
+                computerPart(generator, direction, onTable, tower + "_lit", c -> c.term(ComputerBlock.CONNECTED_TO_SERVER, true));
+                computerPart(generator, direction, onTable, "computer_keyboard" + suffix, c -> c.term(ComputerBlock.KEYBOARD, true));
+                computerPart(generator, direction, onTable, "computer_mouse" + suffix, c -> c.term(ComputerBlock.MOUSE, true));
+
+                // The screen stays off until there is a keyboard and a mouse
+                String monitor = "computer_monitor" + suffix;
+                computerPart(generator, direction, onTable, monitor,
+                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, false));
+                computerPart(generator, direction, onTable, monitor,
+                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, false));
+                computerPart(generator, direction, onTable, monitor + "_no_network",
+                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, true)
+                                .term(ComputerBlock.CONNECTED_TO_SERVER, false));
+                computerPart(generator, direction, onTable, monitor + "_lit",
+                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, true)
+                                .term(ComputerBlock.CONNECTED_TO_SERVER, true));
+            }
+            computerPart(generator, direction, true, "computer_mat", c -> c);
         }
 
-        blockModels.blockStateOutput.accept(computer_generator);
+        blockModels.blockStateOutput.accept(generator);
         this.itemModels.generateFlatItem(computer.asItem(), ModelTemplates.FLAT_ITEM);
     }
 
-    private void generateTableModels(BlockModelGenerators blockModels) {
-        Block green_seminar_table = ModBlocks.GREEN_SEMINAR_TABLE.get();
-
-        Identifier green_seminar_id = this.modLocation("block/green_seminar_table");
-
-        Variant variant = new Variant(green_seminar_id);
-
-        MultiVariantGenerator green_seminar_table_generator = MultiVariantGenerator.dispatch(
-                green_seminar_table,
-                BlockModelGenerators.variant(variant)
-        ).with(
-                PropertyDispatch.modify(BlockStateProperties.HORIZONTAL_FACING)
-                        .select(Direction.NORTH, BlockModelGenerators.NOP)
-                        .select(Direction.EAST,  BlockModelGenerators.Y_ROT_90)
-                        .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180)
-                        .select(Direction.WEST,  BlockModelGenerators.Y_ROT_270)
+    private void computerPart(MultiPartGenerator generator, Direction direction, boolean onTable, String model, UnaryOperator<ConditionBuilder> condition) {
+        generator.with(
+                condition.apply(BlockModelGenerators.condition()
+                        .term(BlockStateProperties.HORIZONTAL_FACING, direction)
+                        .term(ComputerBlock.ON_TABLE, onTable)),
+                BlockModelGenerators.variant(new Variant(this.modLocation("block/" + model))).with(getRotationMutator(direction))
         );
+    }
 
-        blockModels.blockStateOutput.accept(green_seminar_table_generator);
+    private void generateTableModels(BlockModelGenerators blockModels) {
+        Block table = ModBlocks.GREEN_SEMINAR_TABLE.get();
+        MultiPartGenerator generator = MultiPartGenerator.multiPart(table);
+
+        for (Direction direction : TableBlock.FACING.getPossibleValues()) {
+            VariantMutator rotation = getRotationMutator(direction);
+            generator.with(
+                    BlockModelGenerators.condition().term(BlockStateProperties.HORIZONTAL_FACING, direction),
+                    tableVariant("green_seminar_table_top").with(rotation));
+            generator.with(
+                    BlockModelGenerators.condition().term(BlockStateProperties.HORIZONTAL_FACING, direction)
+                            .term(TableBlock.JOINED_CW, false),
+                    tableVariant("green_seminar_table_legs_cw").with(rotation));
+            generator.with(
+                    BlockModelGenerators.condition().term(BlockStateProperties.HORIZONTAL_FACING, direction)
+                            .term(TableBlock.JOINED_CCW, false),
+                    tableVariant("green_seminar_table_legs_ccw").with(rotation));
+        }
+
+        blockModels.blockStateOutput.accept(generator);
+        generateBlockItem(table, this.modLocation("block/green_seminar_table"));
+    }
+
+    private MultiVariant tableVariant(String model) {
+        return BlockModelGenerators.variant(new Variant(this.modLocation("block/" + model)));
     }
 
     public static MultiVariantGenerator createSimpleBlock(Block block, MultiVariant variants) {
