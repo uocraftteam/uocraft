@@ -17,14 +17,14 @@ La arquitectura y los pasos para añadir un bloque están en [CLAUDE.md](https:/
 
 ## Editar la wiki
 
-Las páginas son archivos Markdown en `docs/`. Para verla en local:
+Las páginas son archivos Markdown en `docs/`, uno por idioma: `aula.md` (castellano), `aula.ast.md` (asturiano) y `aula.en.md` (inglés). Para verla en local:
 
 ```text
 pip install -r docs/requirements.txt
 mkdocs serve
 ```
 
-Si cambias cómo funciona algo, actualiza su página en el mismo pull request.
+Si cambias cómo funciona algo, actualiza su página en los tres idiomas en el mismo pull request.
 
 Las imágenes de las recetas se dibujan a partir de las recetas del mod. Si cambias una, ejecuta `runData` y después (necesita Pillow):
 

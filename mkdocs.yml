@@ -8,6 +8,8 @@ edit_uri: edit/main/docs/
 theme:
   name: material
   language: es
+  # Interface texts for Asturian, which Material does not ship
+  custom_dir: overrides
   palette:
     # The first entry is the default: it keeps following the user's system theme.
     # The button cycles automatic, light and dark.
@@ -30,6 +32,76 @@ theme:
     - navigation.footer
     - navigation.sections
     - search.highlight
+
+plugins:
+  - search
+  # Allows the "ast" locale below, so it has to stay before i18n
+  - asturian
+  # Each page has a Spanish file (page.md) and one per language (page.en.md, page.ast.md)
+  - i18n:
+      docs_structure: suffix
+      languages:
+        - locale: es
+          default: true
+          name: Español
+        - locale: ast
+          name: Asturianu
+          site_name: Wiki d'UOCraft
+          site_description: El mod de Minecraft de los estudiantes de la Universidá d'Uviéu
+          nav_translations:
+            Inicio: Entamu
+            Instalación: Instalación
+            En el juego: Nel xuegu
+            El aula: L'aula
+            La cafetera: La cafetera
+            La EII: La EII
+            Otros: Otros
+            Colaborar: Collaborar
+          theme:
+            palette:
+              - media: "(prefers-color-scheme)"
+                toggle:
+                  icon: material/brightness-auto
+                  name: Camudar al mou claru
+              - media: "(prefers-color-scheme: light)"
+                scheme: default
+                toggle:
+                  icon: material/weather-sunny
+                  name: Camudar al mou escuru
+              - media: "(prefers-color-scheme: dark)"
+                scheme: slate
+                toggle:
+                  icon: material/weather-night
+                  name: Usar el tema del sistema
+        - locale: en
+          name: English
+          site_name: UOCraft Wiki
+          site_description: The Minecraft mod by the students of the University of Oviedo
+          nav_translations:
+            Inicio: Home
+            Instalación: Installation
+            En el juego: In the game
+            El aula: The classroom
+            La cafetera: The coffee machine
+            La EII: The EII
+            Otros: Other content
+            Colaborar: Contributing
+          theme:
+            palette:
+              - media: "(prefers-color-scheme)"
+                toggle:
+                  icon: material/brightness-auto
+                  name: Switch to light mode
+              - media: "(prefers-color-scheme: light)"
+                scheme: default
+                toggle:
+                  icon: material/weather-sunny
+                  name: Switch to dark mode
+              - media: "(prefers-color-scheme: dark)"
+                scheme: slate
+                toggle:
+                  icon: material/weather-night
+                  name: Use the system theme
 
 markdown_extensions:
   - admonition

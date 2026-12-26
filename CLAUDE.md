@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-UOCraft is a NeoForge mod (Minecraft 26.4.1, Java 25, mod id `uocraft`) made by and for students of the University of Oviedo. Code is written in English; in-game text is maintained in both Spanish (`es_es.json`) and English (`en_us.json`).
+UOCraft is a NeoForge mod (Minecraft 26.4.1, Java 25, mod id `uocraft`) made by and for students of the University of Oviedo. Code is written in English; in-game text is maintained in Spanish (`es_es.json`), English (`en_us.json`) and Asturian (`ast_es.json`).
 
 ## Commands
 
@@ -43,14 +43,14 @@ New blockstate properties must also be handled in `ModModelProvider`.
 
 ## Wiki
 
-Player documentation is in `docs/` (Spanish), built with MkDocs Material and published to GitHub Pages by `.github/workflows/docs.yml`. When a change alters how something behaves or is obtained, update its page in the same change.
+Player documentation is in `docs/`, in Spanish (`page.md`), Asturian (`page.ast.md`) and English (`page.en.md`), built with MkDocs Material and published to GitHub Pages by `.github/workflows/docs.yml`. When a change alters how something behaves or is obtained, update its page in all three languages in the same change. For Asturian, use the names the game shows (Minecraft ships `ast_es`) and check other words in the DALLA (diccionariu.alladixital.org).
 
 ## Adding a block or item
 
 1. Register it in `ModBlocks` or `ModItems`.
 2. Add it to the list in `ModCreativeModTabs`.
 3. Add its model in `ModModelProvider`; for blocks, also add loot in `ModBlockLoot` (datagen fails for any registered block without loot) and tags in `ModBlockTagProvider`. Add recipes in `ModRecipeProvider`.
-4. Add the texture and the names in both lang files.
+4. Add the texture and the names in the three lang files.
 5. Run `runData` and commit the generated files.
 
 Classes are declared `final` by convention to prevent unintended subclassing.

@@ -37,7 +37,7 @@ final class ContentTests {
         ModGameTests.add("content/blocks_drop_themselves", ContentTests::blocksDropThemselves);
         ModGameTests.add("content/blocks_have_their_mining_tool", ContentTests::miningTags);
         ModGameTests.add("content/recipes", ContentTests::recipes);
-        ModGameTests.add("content/names_in_both_languages", ContentTests::translations);
+        ModGameTests.add("content/names_in_every_language", ContentTests::translations);
         ModGameTests.add("content/coffee_gives_its_effects", ContentTests::coffeeEffects);
         ModGameTests.add("content/eii_structure_loads", ContentTests::structure);
         ModGameTests.add("content/ip_teacher_spawns", ContentTests::teacher);
@@ -94,6 +94,7 @@ final class ContentTests {
         JsonObject spanish = language("es_es");
         JsonObject english = language("en_us");
         helper.assertValueEqual(spanish.keySet(), english.keySet(), "keys of es_es and en_us");
+        helper.assertValueEqual(spanish.keySet(), language("ast_es").keySet(), "keys of es_es and ast_es");
 
         for (var item : ModItems.ITEMS.getEntries()) {
             String key = item.get().getDescriptionId();

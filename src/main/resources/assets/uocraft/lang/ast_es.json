@@ -1,0 +1,18 @@
+{
+  "block.uocraft.eii_block": "Bloque d'EII",
+  "block.uocraft.computer": "Ordenador",
+  "block.uocraft.server": "Sirvidor",
+  "block.uocraft.green_seminar_table": "Mesa Verde de Seminariu",
+  "block.uocraft.coffee_machine": "Máquina de Café",
+  "block.uocraft.coffee_machine.not_enough_beans": "Precises %s fabes de cacáu pa un café",
+
+  "item.uocraft.keyboard": "Tecláu",
+  "item.uocraft.mouse": "Mur",
+  "item.uocraft.monitor": "Monitor",
+  "item.uocraft.coffee": "Café",
+
+  "item.uocraft.demasiado_java.desc": "El Cantar de Java",
+  "item.uocraft.music_disk_demasiado_java": "Demasiado Java",
+
+  "entity.ip_teacher.nametag": "Profesor d'IP"
+}
