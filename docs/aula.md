@@ -6,13 +6,9 @@
 
 Las mesas que están seguidas y **miran hacia el mismo lado** se unen en una bancada y pierden las patas interiores. Se minan más rápido con hacha.
 
-**Receta** (salen 3): `P` es cualquier tablón, `G` tinte verde e `I` lingote de hierro.
+**Receta** (salen 3): 1 tinte verde, 2 tablones de cualquier madera y 4 lingotes de hierro.
 
-```text
-P G P
-I _ I
-I _ I
-```
+![Receta de la mesa: tablón, tinte verde y tablón arriba; dos lingotes de hierro a cada lado debajo](img/recetas/green_seminar_table.png)
 
 ## Ordenador
 
@@ -30,11 +26,21 @@ Sobre una mesa, la torre se queda encima hasta que instalas el monitor; entonces
 
 ### Recetas
 
-`G` es lingote de oro, `I` lingote de hierro, `R` polvo de redstone, `B` bloque de redstone y `K` alga seca. `_` es un hueco.
+**Ordenador:** 2 lingotes de oro, 1 bloque de redstone y 3 lingotes de hierro.
 
-| Ordenador | Teclado | Ratón | Monitor |
-|---|---|---|---|
-| `G I`<br>`B I`<br>`G I` | `I K I`<br>`G R G` | `K I`<br>`R G` | `K K K`<br>`I R I`<br>`_ I _` |
+![Receta del ordenador](img/recetas/computer.png)
+
+**Teclado:** 2 lingotes de hierro, 1 alga seca, 2 lingotes de oro y 1 polvo de redstone.
+
+![Receta del teclado](img/recetas/keyboard.png)
+
+**Ratón:** 1 alga seca, 1 lingote de hierro, 1 polvo de redstone y 1 lingote de oro.
+
+![Receta del ratón](img/recetas/mouse.png)
+
+**Monitor:** 3 algas secas, 3 lingotes de hierro y 1 polvo de redstone.
+
+![Receta del monitor](img/recetas/monitor.png)
 
 ## Servidor
 

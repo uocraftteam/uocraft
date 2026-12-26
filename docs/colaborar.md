@@ -25,3 +25,9 @@ mkdocs serve
 ```
 
 Si cambias cómo funciona algo, actualiza su página en el mismo pull request.
+
+Las imágenes de las recetas se dibujan a partir de las recetas del mod. Si cambias una, ejecuta `runData` y después (necesita Pillow):
+
+```text
+python tools/wiki_recipes.py
+```

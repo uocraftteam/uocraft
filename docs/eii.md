@@ -14,4 +14,6 @@ Para encontrarla con trucos activados:
 
 El material con el que está construida. Necesitas un pico para que suelte el bloque.
 
-**Receta** (salen 2): dos areniscas, una encima de la otra.
+**Receta** (salen 2): 2 areniscas, una encima de la otra.
+
+![Receta del bloque de EII](img/recetas/eii_block.png)
