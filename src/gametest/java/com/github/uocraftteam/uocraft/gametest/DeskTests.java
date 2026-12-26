@@ -5,6 +5,7 @@ import com.github.uocraftteam.uocraft.block.custom.ComputerBlock;
 import com.github.uocraftteam.uocraft.block.custom.TableBlock;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -22,6 +23,7 @@ final class DeskTests {
         ModGameTests.add("desk/tables_join_into_a_bench", DeskTests::join);
         ModGameTests.add("desk/server_at_the_end_connects_the_row", DeskTests::network);
         ModGameTests.add("desk/computer_falls_off_with_its_table", DeskTests::fall);
+        ModGameTests.add("desk/bare_computer_stays_visible_on_a_table", DeskTests::bare);
     }
 
     private static void placeTable(GameTestHelper helper, FakePlayer player, BlockPos pos) {
@@ -81,6 +83,16 @@ final class DeskTests {
             helper.assertTrue(!connected(helper, POS.above()), "disconnected without server");
             helper.succeed();
         });
+    }
+
+    private static void bare(GameTestHelper helper) {
+        FakePlayer player = player(helper, GameType.SURVIVAL);
+        placeTable(helper, player, POS);
+        placeComputer(helper, player);
+        BlockPos absolute = helper.absolutePos(POS.above());
+        double height = state(helper, POS.above()).getShape(helper.getLevel(), absolute).max(Direction.Axis.Y);
+        helper.assertTrue(height > 0.5, "the tower should stand on the table");
+        helper.succeed();
     }
 
     private static void fall(GameTestHelper helper) {

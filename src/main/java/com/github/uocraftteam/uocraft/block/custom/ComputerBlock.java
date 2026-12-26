@@ -42,7 +42,7 @@ public final class ComputerBlock extends Block {
     public static final BooleanProperty MONITOR = BooleanProperty.create("monitor");
     public static final BooleanProperty CONNECTED_TO_SERVER = BooleanProperty.create("connected_to_server");
 
-    /** The computer stands on a table: the tower hangs under it and the desktop is rearranged. */
+    /** The computer stands on a table. Once it has a monitor, see {@link #towerUnderTable}. */
     public static final BooleanProperty ON_TABLE = BooleanProperty.create("on_table");
 
     // All shapes are for a computer facing north
@@ -50,9 +50,9 @@ public final class ComputerBlock extends Block {
     private static final VoxelShape FLOOR_MONITOR = Block.box(4, 0, 11, 16, 11, 15);
     private static final VoxelShape FLOOR_KEYBOARD = Block.box(6, 0, 3, 14, 1, 7);
     private static final VoxelShape FLOOR_MOUSE = Block.box(3.5, 0, 4, 5.5, 1.5, 6.5);
-    // The mat keeps a bare computer on a table clickable
-    private static final VoxelShape TABLE_MAT = Block.box(1, 0, 2, 15, 1, 10);
     private static final VoxelShape TABLE_MONITOR = Block.box(2, 0, 11, 14, 11, 15);
+    private static final VoxelShape TABLE_KEYBOARD = Block.box(5, 0, 3, 13, 1, 7);
+    private static final VoxelShape TABLE_MOUSE = Block.box(2, 0, 4, 4, 1.5, 6.5);
 
     public ComputerBlock(Properties properties) {
         super(properties);
@@ -88,18 +88,26 @@ public final class ComputerBlock extends Block {
                 .setValue(CONNECTED_TO_SERVER, hasNetwork(level, pos, facing));
     }
 
+    /**
+     * The tower only goes under the table when the monitor takes its place: without one it stays on top,
+     * so that the computer can still be seen and clicked.
+     */
+    private static boolean towerUnderTable(BlockState state) {
+        return state.getValue(ON_TABLE) && state.getValue(MONITOR);
+    }
+
     @Override
     protected @NotNull VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        boolean onTable = state.getValue(ON_TABLE);
-        VoxelShape shape = onTable ? TABLE_MAT : FLOOR_TOWER;
-        if (state.getValue(MONITOR)) {
-            shape = Shapes.or(shape, onTable ? TABLE_MONITOR : FLOOR_MONITOR);
+        boolean desk = towerUnderTable(state);
+        VoxelShape shape = desk ? TABLE_MONITOR : FLOOR_TOWER;
+        if (!desk && state.getValue(MONITOR)) {
+            shape = Shapes.or(shape, FLOOR_MONITOR);
         }
-        if (!onTable && state.getValue(KEYBOARD)) {
-            shape = Shapes.or(shape, FLOOR_KEYBOARD);
+        if (state.getValue(KEYBOARD)) {
+            shape = Shapes.or(shape, desk ? TABLE_KEYBOARD : FLOOR_KEYBOARD);
         }
-        if (!onTable && state.getValue(MOUSE)) {
-            shape = Shapes.or(shape, FLOOR_MOUSE);
+        if (state.getValue(MOUSE)) {
+            shape = Shapes.or(shape, desk ? TABLE_MOUSE : FLOOR_MOUSE);
         }
         return Shapes.rotateHorizontal(shape).get(state.getValue(FACING));
     }

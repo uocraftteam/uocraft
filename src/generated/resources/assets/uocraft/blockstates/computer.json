@@ -7,6 +7,7 @@
       "when": {
         "connected_to_server": "false",
         "facing": "north",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -17,6 +18,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "north",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -27,6 +29,7 @@
       "when": {
         "facing": "north",
         "keyboard": "true",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -36,6 +39,51 @@
       },
       "when": {
         "facing": "north",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower"
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "north",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit"
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "north",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard"
+      },
+      "when": {
+        "facing": "north",
+        "keyboard": "true",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse"
+      },
+      "when": {
+        "facing": "north",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "false"
       }
@@ -91,11 +139,56 @@
     },
     {
       "apply": {
+        "model": "uocraft:block/computer_tower"
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "north",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit"
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "north",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard"
+      },
+      "when": {
+        "facing": "north",
+        "keyboard": "true",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse"
+      },
+      "when": {
+        "facing": "north",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
         "model": "uocraft:block/computer_tower_under"
       },
       "when": {
         "connected_to_server": "false",
         "facing": "north",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -106,6 +199,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "north",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -116,6 +210,7 @@
       "when": {
         "facing": "north",
         "keyboard": "true",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -125,6 +220,7 @@
       },
       "when": {
         "facing": "north",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "true"
       }
@@ -180,21 +276,13 @@
     },
     {
       "apply": {
-        "model": "uocraft:block/computer_mat"
-      },
-      "when": {
-        "facing": "north",
-        "on_table": "true"
-      }
-    },
-    {
-      "apply": {
         "model": "uocraft:block/computer_tower",
         "y": 180
       },
       "when": {
         "connected_to_server": "false",
         "facing": "south",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -206,6 +294,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "south",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -217,6 +306,7 @@
       "when": {
         "facing": "south",
         "keyboard": "true",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -227,6 +317,55 @@
       },
       "when": {
         "facing": "south",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower",
+        "y": 180
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "south",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit",
+        "y": 180
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "south",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "keyboard": "true",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "false"
       }
@@ -286,12 +425,61 @@
     },
     {
       "apply": {
+        "model": "uocraft:block/computer_tower",
+        "y": 180
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "south",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit",
+        "y": 180
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "south",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "keyboard": "true",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
         "model": "uocraft:block/computer_tower_under",
         "y": 180
       },
       "when": {
         "connected_to_server": "false",
         "facing": "south",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -303,6 +491,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "south",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -314,6 +503,7 @@
       "when": {
         "facing": "south",
         "keyboard": "true",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -324,6 +514,7 @@
       },
       "when": {
         "facing": "south",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "true"
       }
@@ -383,22 +574,13 @@
     },
     {
       "apply": {
-        "model": "uocraft:block/computer_mat",
-        "y": 180
-      },
-      "when": {
-        "facing": "south",
-        "on_table": "true"
-      }
-    },
-    {
-      "apply": {
         "model": "uocraft:block/computer_tower",
         "y": 270
       },
       "when": {
         "connected_to_server": "false",
         "facing": "west",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -410,6 +592,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "west",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -421,6 +604,7 @@
       "when": {
         "facing": "west",
         "keyboard": "true",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -431,6 +615,55 @@
       },
       "when": {
         "facing": "west",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower",
+        "y": 270
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "west",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit",
+        "y": 270
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "west",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "keyboard": "true",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "false"
       }
@@ -490,12 +723,61 @@
     },
     {
       "apply": {
+        "model": "uocraft:block/computer_tower",
+        "y": 270
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "west",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit",
+        "y": 270
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "west",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "keyboard": "true",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
         "model": "uocraft:block/computer_tower_under",
         "y": 270
       },
       "when": {
         "connected_to_server": "false",
         "facing": "west",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -507,6 +789,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "west",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -518,6 +801,7 @@
       "when": {
         "facing": "west",
         "keyboard": "true",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -528,6 +812,7 @@
       },
       "when": {
         "facing": "west",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "true"
       }
@@ -587,22 +872,13 @@
     },
     {
       "apply": {
-        "model": "uocraft:block/computer_mat",
-        "y": 270
-      },
-      "when": {
-        "facing": "west",
-        "on_table": "true"
-      }
-    },
-    {
-      "apply": {
         "model": "uocraft:block/computer_tower",
         "y": 90
       },
       "when": {
         "connected_to_server": "false",
         "facing": "east",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -614,6 +890,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "east",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -625,6 +902,7 @@
       "when": {
         "facing": "east",
         "keyboard": "true",
+        "monitor": "false",
         "on_table": "false"
       }
     },
@@ -635,6 +913,55 @@
       },
       "when": {
         "facing": "east",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower",
+        "y": 90
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "east",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit",
+        "y": 90
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "east",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "keyboard": "true",
+        "monitor": "true",
+        "on_table": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "false"
       }
@@ -694,12 +1021,61 @@
     },
     {
       "apply": {
+        "model": "uocraft:block/computer_tower",
+        "y": 90
+      },
+      "when": {
+        "connected_to_server": "false",
+        "facing": "east",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_tower_lit",
+        "y": 90
+      },
+      "when": {
+        "connected_to_server": "true",
+        "facing": "east",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_keyboard",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "keyboard": "true",
+        "monitor": "false",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "uocraft:block/computer_mouse",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "monitor": "false",
+        "mouse": "true",
+        "on_table": "true"
+      }
+    },
+    {
+      "apply": {
         "model": "uocraft:block/computer_tower_under",
         "y": 90
       },
       "when": {
         "connected_to_server": "false",
         "facing": "east",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -711,6 +1087,7 @@
       "when": {
         "connected_to_server": "true",
         "facing": "east",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -722,6 +1099,7 @@
       "when": {
         "facing": "east",
         "keyboard": "true",
+        "monitor": "true",
         "on_table": "true"
       }
     },
@@ -732,6 +1110,7 @@
       },
       "when": {
         "facing": "east",
+        "monitor": "true",
         "mouse": "true",
         "on_table": "true"
       }
@@ -786,16 +1165,6 @@
         "keyboard": "true",
         "monitor": "true",
         "mouse": "true",
-        "on_table": "true"
-      }
-    },
-    {
-      "apply": {
-        "model": "uocraft:block/computer_mat",
-        "y": 90
-      },
-      "when": {
-        "facing": "east",
         "on_table": "true"
       }
     }

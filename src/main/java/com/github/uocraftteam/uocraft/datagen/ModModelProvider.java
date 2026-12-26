@@ -104,39 +104,45 @@ public final class ModModelProvider extends ModelProvider {
 
         for (Direction direction : ComputerBlock.FACING.getPossibleValues()) {
             for (boolean onTable : new boolean[]{false, true}) {
-                String tower = onTable ? "computer_tower_under" : "computer_tower";
-                String suffix = onTable ? "_table" : "";
+                for (boolean hasMonitor : new boolean[]{false, true}) {
+                    // Same rule as ComputerBlock: the monitor pushes the tower under the table
+                    boolean desk = onTable && hasMonitor;
+                    String tower = desk ? "computer_tower_under" : "computer_tower";
+                    String suffix = desk ? "_table" : "";
+                    UnaryOperator<ConditionBuilder> layout = c -> c.term(ComputerBlock.ON_TABLE, onTable).term(ComputerBlock.MONITOR, hasMonitor);
 
-                computerPart(generator, direction, onTable, tower, c -> c.term(ComputerBlock.CONNECTED_TO_SERVER, false));
-                computerPart(generator, direction, onTable, tower + "_lit", c -> c.term(ComputerBlock.CONNECTED_TO_SERVER, true));
-                computerPart(generator, direction, onTable, "computer_keyboard" + suffix, c -> c.term(ComputerBlock.KEYBOARD, true));
-                computerPart(generator, direction, onTable, "computer_mouse" + suffix, c -> c.term(ComputerBlock.MOUSE, true));
+                    computerPart(generator, direction, layout, tower, c -> c.term(ComputerBlock.CONNECTED_TO_SERVER, false));
+                    computerPart(generator, direction, layout, tower + "_lit", c -> c.term(ComputerBlock.CONNECTED_TO_SERVER, true));
+                    computerPart(generator, direction, layout, "computer_keyboard" + suffix, c -> c.term(ComputerBlock.KEYBOARD, true));
+                    computerPart(generator, direction, layout, "computer_mouse" + suffix, c -> c.term(ComputerBlock.MOUSE, true));
 
-                // The screen stays off until there is a keyboard and a mouse
-                String monitor = "computer_monitor" + suffix;
-                computerPart(generator, direction, onTable, monitor,
-                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, false));
-                computerPart(generator, direction, onTable, monitor,
-                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, false));
-                computerPart(generator, direction, onTable, monitor + "_no_network",
-                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, true)
-                                .term(ComputerBlock.CONNECTED_TO_SERVER, false));
-                computerPart(generator, direction, onTable, monitor + "_lit",
-                        c -> c.term(ComputerBlock.MONITOR, true).term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, true)
-                                .term(ComputerBlock.CONNECTED_TO_SERVER, true));
+                    if (hasMonitor) {
+                        // The screen stays off until there is a keyboard and a mouse
+                        String monitor = "computer_monitor" + suffix;
+                        computerPart(generator, direction, layout, monitor,
+                                c -> c.term(ComputerBlock.KEYBOARD, false));
+                        computerPart(generator, direction, layout, monitor,
+                                c -> c.term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, false));
+                        computerPart(generator, direction, layout, monitor + "_no_network",
+                                c -> c.term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, true)
+                                        .term(ComputerBlock.CONNECTED_TO_SERVER, false));
+                        computerPart(generator, direction, layout, monitor + "_lit",
+                                c -> c.term(ComputerBlock.KEYBOARD, true).term(ComputerBlock.MOUSE, true)
+                                        .term(ComputerBlock.CONNECTED_TO_SERVER, true));
+                    }
+                }
             }
-            computerPart(generator, direction, true, "computer_mat", c -> c);
         }
 
         blockModels.blockStateOutput.accept(generator);
         this.itemModels.generateFlatItem(computer.asItem(), ModelTemplates.FLAT_ITEM);
     }
 
-    private void computerPart(MultiPartGenerator generator, Direction direction, boolean onTable, String model, UnaryOperator<ConditionBuilder> condition) {
+    private void computerPart(MultiPartGenerator generator, Direction direction, UnaryOperator<ConditionBuilder> layout,
+                              String model, UnaryOperator<ConditionBuilder> condition) {
         generator.with(
-                condition.apply(BlockModelGenerators.condition()
-                        .term(BlockStateProperties.HORIZONTAL_FACING, direction)
-                        .term(ComputerBlock.ON_TABLE, onTable)),
+                condition.apply(layout.apply(BlockModelGenerators.condition()
+                        .term(BlockStateProperties.HORIZONTAL_FACING, direction))),
                 BlockModelGenerators.variant(new Variant(this.modLocation("block/" + model))).with(getRotationMutator(direction))
         );
     }
