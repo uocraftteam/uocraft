@@ -9,17 +9,22 @@ theme:
   name: material
   language: es
   palette:
-    # Follows the system setting on the first visit
+    # The first entry is the default: it keeps following the user's system theme.
+    # The button cycles automatic, light and dark.
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Cambiar a modo claro
     - media: "(prefers-color-scheme: light)"
       scheme: default
       toggle:
-        icon: material/weather-night
+        icon: material/weather-sunny
         name: Cambiar a modo oscuro
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       toggle:
-        icon: material/weather-sunny
-        name: Cambiar a modo claro
+        icon: material/weather-night
+        name: Usar el tema del sistema
   features:
     - content.action.edit
     - navigation.footer
