@@ -41,6 +41,10 @@ Versions (Minecraft, NeoForge, mod version) and mod metadata live in `gradle.pro
 
 New blockstate properties must also be handled in `ModModelProvider`.
 
+## Wiki
+
+Player documentation is in `docs/` (Spanish), built with MkDocs Material and published to GitHub Pages by `.github/workflows/docs.yml`. When a change alters how something behaves or is obtained, update its page in the same change.
+
 ## Adding a block or item
 
 1. Register it in `ModBlocks` or `ModItems`.

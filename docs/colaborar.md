@@ -1,0 +1,27 @@
+# Colaborar
+
+Puedes proponer ideas o avisar de fallos en las [issues de GitHub](https://github.com/uocraftteam/uocraft/issues). También son bienvenidas las texturas, el código y las mejoras de esta wiki.
+
+## Compilar y probar el mod
+
+Necesitas Java 25. En Windows usa `gradlew.bat` en lugar de `./gradlew`.
+
+| Comando | Qué hace |
+|---|---|
+| `./gradlew build` | Genera el `.jar` en `build/libs/` |
+| `./gradlew runClient` | Abre el juego con el mod |
+| `./gradlew runGameTestServer` | Ejecuta los tests |
+| `./gradlew runData` | Regenera los recursos generados |
+
+La arquitectura y los pasos para añadir un bloque están en [CLAUDE.md](https://github.com/uocraftteam/uocraft/blob/main/CLAUDE.md), en inglés.
+
+## Editar la wiki
+
+Las páginas son archivos Markdown en `docs/`. Para verla en local:
+
+```text
+pip install -r docs/requirements.txt
+mkdocs serve
+```
+
+Si cambias cómo funciona algo, actualiza su página en el mismo pull request.

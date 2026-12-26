@@ -1,0 +1,29 @@
+site_name: Wiki de UOCraft
+site_description: El mod de Minecraft de los estudiantes de la Universidad de Oviedo
+site_url: https://uocraftteam.github.io/uocraft/
+repo_url: https://github.com/uocraftteam/uocraft
+repo_name: uocraftteam/uocraft
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: es
+  features:
+    - content.action.edit
+    - navigation.footer
+    - navigation.sections
+    - search.highlight
+
+markdown_extensions:
+  - admonition
+  - tables
+
+nav:
+  - Inicio: index.md
+  - Instalación: instalacion.md
+  - En el juego:
+      - El aula: aula.md
+      - La cafetera: cafetera.md
+      - La EII: eii.md
+      - Otros: otros.md
+  - Colaborar: colaborar.md
