@@ -8,7 +8,7 @@ Mod de Minecraft creado por estudiantes de la Universidad de Oviedo para estudia
 
 - [Montar un aula](aula.md) con mesas de seminario, ordenadores y un servidor.
 - [Sacar un café](cafetera.md) de la máquina, si consigues una.
-- [Encontrar la EII](eii.md) explorando el mundo.
+- [Encontrar la Escuela de Ingeniería Informática](eii.md) explorando el mundo.
 - [Descubrir lo demás](otros.md): el profesor de IP y un disco de música.
 
 El mod está en desarrollo: algunas cosas solo se pueden conseguir en modo creativo. Cada página lo indica.
