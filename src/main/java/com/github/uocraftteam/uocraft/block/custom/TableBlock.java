@@ -126,6 +126,16 @@ public final class TableBlock extends HorizontalDirectionalBlock {
         }
     }
 
+    /** Every server next to any table of the row of the table at {@code pos}. */
+    static List<BlockPos> servers(Level level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        TableBlock table = (TableBlock) state.getBlock();
+        return table.row(level, pos, state.getValue(FACING)).stream()
+                .flatMap(at -> Direction.Plane.HORIZONTAL.stream().map(at::relative))
+                .filter(at -> level.getBlockState(at).is(ModBlocks.SERVER_BLOCK))
+                .toList();
+    }
+
     private List<BlockPos> row(Level level, BlockPos pos, Direction facing) {
         List<BlockPos> row = new ArrayList<>();
         row.add(pos);

@@ -12,7 +12,9 @@ Les meses que tán siguíes y **miren pal mesmu llau** xúnense nuna ringlera y 
 
 ## Ordenador
 
-El bloque ye la torre. Fai clic derechu sobre él con un periféricu pa instalalu, y cola mano vacía pa quitalu.
+El bloque ye la torre. Fai clic derechu sobre él con un periféricu pa instalalu. Mentanto-y falte dalgún, el clic cola mano vacía quita periféricos.
+
+Con tecláu, mur y monitor, el clic derechu **enciéndelu**. Pa desmontalu, agáchate y fai clic cola mano vacía.
 
 Sobre una mesa, la torre queda enriba hasta qu'instales el monitor; entós baxa debaxo del tableru. Si rompes la mesa, l'ordenador cai como oxetu, y los sos periféricos tamién.
 
@@ -23,6 +25,8 @@ Sobre una mesa, la torre queda enriba hasta qu'instales el monitor; entós baxa 
 | Negra | Falta'l tecláu o'l mur |
 | Triángulu mariellu | Nun hai rede |
 | Escritoriu azul | Coneutáu a un sirvidor |
+
+Ensin rede, al encendelu namái vas ver l'arranque: nun alcuentra'l sistema.
 
 ### Recetes
 
@@ -52,4 +56,15 @@ Un ordenador tien rede si se cumple una d'estes dos coses:
 - Hai un sirvidor **xusto detrás** d'él, al otru llau de la pantalla.
 - Ta sobre una mesa, y **dalguna mesa de la so ringlera tien un sirvidor al llau**.
 
-Asina, un solu sirvidor al cabu d'una ringlera coneuta tolos sos ordenadores. Si una mesa ta virada, la ringlera córtase ende.
+Asina, un solu sirvidor al cabu d'una ringlera coneuta tolos sos ordenadores. Si una mesa ta virada, la ringlera córtase ende. Si hai dellos sirvidores, gana'l que tea xusto detrás del ordenador; si non, tolos de la ringlera usen el mesmu.
+
+### El sistema
+
+Los ordenadores nun guarden nada: los archivos viven nel sirvidor, y quien usa'l mesmu sirvidor ve lo mesmo. Tienes una cuenta automática, ensin contraseña, y la to carpeta `/home/<usuariu>`. Quien coloca'l sirvidor alminístralu y pue usar `sudo`.
+
+- **Terminal:** escribi `help` pa ver los comandos. Hai tuberíes (`|`) y redirecciones (`>`, `>>`).
+- **Archivos** y **Editor:** l'editor avisa si otra persona camuda l'archivu que tienes abiertu. `/srv/compartido` ye de toos.
+- **Mensaxes:** escribi a quien tea coneutáu (`write`, `wall`) o déxa-y corréu (`mail`).
+- **Sirvidor:** quién ta coneutáu y cuánto espaciu queda.
+
+Al romper el sirvidor, los archivos **viaxen con él** y siguen ehí cuando vuelves colocalu. Caben 64 000 caráuteres en total y 8192 por archivu.

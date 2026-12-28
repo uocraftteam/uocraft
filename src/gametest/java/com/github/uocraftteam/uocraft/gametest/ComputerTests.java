@@ -22,6 +22,7 @@ final class ComputerTests {
     static void addTests() {
         ModGameTests.add("computer/accessories_can_be_added", ComputerTests::addAccessories);
         ModGameTests.add("computer/accessories_can_be_removed", ComputerTests::removeAccessories);
+        ModGameTests.add("computer/turns_on_instead_of_coming_apart", ComputerTests::turnsOn);
         ModGameTests.add("computer/drops_its_accessories_when_broken", ComputerTests::breaking);
         ModGameTests.add("computer/connects_to_a_server_placed_behind", ComputerTests::serverPlacedAfter);
         ModGameTests.add("computer/connects_when_placed_in_front_of_a_server", ComputerTests::serverPlacedBefore);
@@ -64,6 +65,7 @@ final class ComputerTests {
         helper.assertValueEqual(installed(helper), 3, "accessories left after clicking with another item");
         hold(player, ItemStack.EMPTY);
 
+        player.setShiftKeyDown(true); // A complete computer only comes apart while sneaking
         for (int i = 0; i < 3; i++) {
             use(helper, player, POS);
         }
@@ -71,6 +73,18 @@ final class ComputerTests {
         helper.assertTrue(!use(helper, player, POS).consumesAction(), "a bare computer should ignore an empty hand");
         for (Item accessory : accessoryItems()) {
             helper.assertValueEqual(dropped(helper, accessory), 1, "accessory given back");
+        }
+        helper.succeed();
+    }
+
+    private static void turnsOn(GameTestHelper helper) {
+        FakePlayer player = placeWithAccessories(helper);
+        helper.assertTrue(use(helper, player, POS).consumesAction(), "should turn on");
+        hold(player, new ItemStack(Items.STICK));
+        helper.assertTrue(use(helper, player, POS).consumesAction(), "should turn on with anything in the hand");
+        helper.assertValueEqual(installed(helper), 3, "accessories left");
+        for (Item accessory : accessoryItems()) {
+            helper.assertValueEqual(dropped(helper, accessory), 0, "accessory given back");
         }
         helper.succeed();
     }

@@ -1,0 +1,487 @@
+package com.github.uocraftteam.uocraft.client.os;
+
+import com.github.uocraftteam.uocraft.os.OsReplyPayload;
+import com.github.uocraftteam.uocraft.os.OsRequestPayload;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The desktop of a computer. It only shows what the server says and asks it for things. */
+public final class OsScreen extends Screen {
+    private static final int TASKBAR = 16;
+    private static final int ICON_WIDTH = 50;
+    private static final int ICON_HEIGHT = 36;
+
+    private enum State { BOOTING, ONLINE, OFFLINE }
+
+    private final BlockPos computer;
+    private State state = State.BOOTING;
+    String user = "";
+    String host = "";
+    String home = "/";
+    String cwd = "/";
+
+    private final TerminalWindow terminal = new TerminalWindow(this);
+    private final FilesWindow files = new FilesWindow(this);
+    private final EditorWindow editor = new EditorWindow(this);
+    private final MessagesWindow messages = new MessagesWindow(this);
+    private final StatusWindow status = new StatusWindow(this);
+    private final List<OsWindow> apps = List.of(terminal, files, editor, messages, status);
+    /** Open windows, the last one on top. */
+    private final List<OsWindow> stack = new ArrayList<>();
+
+    private OsWindow dragging;
+    private int dragX;
+    private int dragY;
+    private int ticks;
+    private boolean greeted;
+    private boolean escapeWarned;
+    private String toast = "";
+    private int toastTicks;
+
+    public OsScreen(BlockPos computer) {
+        super(Component.translatable("os.uocraft.title"));
+        this.computer = computer;
+    }
+
+    BlockPos computer() {
+        return computer;
+    }
+
+    void send(int op, String target, String data, long number) {
+        ClientPacketDistributor.sendToServer(new OsRequestPayload(computer, op, target, data, number));
+    }
+
+    String shortPath(String path) {
+        return path.equals(home) ? "~" : path.startsWith(home + "/") ? "~" + path.substring(home.length()) : path;
+    }
+
+    void edit(String path) {
+        launch(editor);
+        editor.open(path);
+    }
+
+    @Override
+    protected void init() {
+        // Without this the keyboard sends keys but no characters
+        minecraft.onTextInputFocusChange(this, true);
+        apps.forEach(this::clamp);
+        if (!greeted) {
+            greeted = true;
+            send(OsRequestPayload.HELLO, "", "", 0);
+        }
+    }
+
+    @Override
+    public void removed() {
+        minecraft.onTextInputFocusChange(this, false);
+        if (minecraft.getConnection() != null) {
+            send(OsRequestPayload.CLOSE, "", "", 0);
+        }
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void tick() {
+        ticks++;
+        if (toastTicks > 0) {
+            toastTicks--;
+        }
+        if (state == State.OFFLINE && ticks % 40 == 0) {
+            send(OsRequestPayload.HELLO, "", "", 0);
+        } else if (state == State.ONLINE && status.open && !status.minimized && ticks % 40 == 0) {
+            send(OsRequestPayload.STATUS, "", "", 0);
+        }
+    }
+
+    // ---- what the server says ----
+
+    void receive(OsReplyPayload reply) {
+        switch (reply.kind()) {
+            case OsReplyPayload.HELLO -> hello(reply);
+            case OsReplyPayload.OFFLINE -> {
+                state = State.OFFLINE;
+                host = "";
+            }
+            case OsReplyPayload.TERM -> {
+                if (reply.number() == 1) {
+                    terminal.clear();
+                }
+                terminal.print(reply.data(), Draw.INK);
+                cwd = reply.target();
+            }
+            case OsReplyPayload.LIST -> files.listed(reply.target(), reply.data());
+            case OsReplyPayload.LIST_ERROR -> files.failed(reply.target(), reply.data());
+            case OsReplyPayload.FILE ->
+                    editor.received(reply.target(), reply.data(), reply.number() >> 1, (reply.number() & 1) != 0);
+            case OsReplyPayload.FILE_ERROR -> editor.failed(reply.target(), reply.data());
+            case OsReplyPayload.STAT -> editor.stat(reply.target(), reply.number());
+            case OsReplyPayload.SAVED -> editor.saved(reply.target(), reply.number());
+            case OsReplyPayload.CONFLICT -> editor.conflict(reply.target(), reply.number());
+            case OsReplyPayload.MAIL -> messages.mailbox(reply.data());
+            case OsReplyPayload.NOTICE -> notice(reply);
+            case OsReplyPayload.STATUS -> status.received(reply.data());
+            case OsReplyPayload.RESULT -> {
+                files.result(reply.data());
+                messages.result(reply.data());
+            }
+            case OsReplyPayload.CHANGED -> stack.forEach(OsWindow::changed);
+            default -> {
+            }
+        }
+    }
+
+    private void hello(OsReplyPayload reply) {
+        String[] fields = reply.target().split("\n", 4);
+        if (fields.length < 4) {
+            return;
+        }
+        user = fields[0];
+        host = fields[1];
+        home = fields[2];
+        cwd = fields[3];
+        state = State.ONLINE;
+        apps.forEach(OsWindow::reset);
+        terminal.print(reply.data(), Draw.DIM);
+        if (stack.isEmpty()) {
+            launch(terminal);
+        }
+    }
+
+    private void notice(OsReplyPayload reply) {
+        String from = reply.target();
+        if (reply.number() == OsReplyPayload.NEW_MAIL) {
+            toast(Component.translatable("os.uocraft.new_mail", from).getString());
+            terminal.print("You have new mail from " + from + ".", Draw.WARNING);
+        } else {
+            boolean wall = reply.number() == OsReplyPayload.FROM_WALL;
+            terminal.print((wall ? "Broadcast message from " : "Message from ") + from + "@" + host + ":", Draw.WARNING);
+            terminal.print("  " + reply.data(), Draw.WARNING);
+            messages.received(from + (wall ? " (wall)" : "") + ": " + reply.data());
+            if (!from.equals(user)) {
+                toast(from + ": " + reply.data());
+            }
+        }
+        if (top() != messages) {
+            messages.unread = true;
+        }
+    }
+
+    private void toast(String text) {
+        toast = text;
+        toastTicks = 80;
+    }
+
+    // ---- windows ----
+
+    private OsWindow top() {
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            if (!stack.get(i).minimized) {
+                return stack.get(i);
+            }
+        }
+        return null;
+    }
+
+    private void raise(OsWindow window) {
+        stack.remove(window);
+        stack.add(window);
+        window.minimized = false;
+        if (window == messages) {
+            messages.unread = false;
+        }
+    }
+
+    private void launch(OsWindow window) {
+        boolean opening = !window.open;
+        window.open = true;
+        clamp(window);
+        raise(window);
+        if (opening) {
+            window.opened();
+        }
+    }
+
+    private void closeWindow(OsWindow window) {
+        window.open = false;
+        stack.remove(window);
+    }
+
+    private void clamp(OsWindow window) {
+        if (width == 0) {
+            return;
+        }
+        window.width = Math.min(window.width, width);
+        window.height = Math.min(window.height, height - TASKBAR);
+        window.x = Math.max(0, Math.min(window.x, width - window.width));
+        window.y = Math.max(0, Math.min(window.y, height - TASKBAR - window.height));
+    }
+
+    // ---- drawing ----
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g) {
+        if (state != State.ONLINE) {
+            g.fill(0, 0, width, height, 0xFF05070A);
+            return;
+        }
+        g.fillGradient(0, 0, width, height, 0xFF14404A, 0xFF0B1B26);
+        for (int x = 8; x < width; x += 16) {
+            for (int y = 8; y < height; y += 16) {
+                g.fill(x, y, x + 1, y + 1, 0x18FFFFFF);
+            }
+        }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        int mouseX = g.mouseX();
+        int mouseY = g.mouseY();
+        if (state != State.ONLINE) {
+            boot(g);
+            return;
+        }
+        for (int i = 0; i < apps.size(); i++) {
+            icon(g, i, mouseX, mouseY);
+        }
+        OsWindow focused = top();
+        for (OsWindow window : stack) {
+            if (!window.minimized) {
+                g.nextStratum();
+                boolean active = window == focused;
+                window.render(g, font, active ? mouseX : -1, active ? mouseY : -1, active);
+            }
+        }
+        g.nextStratum();
+        taskbar(g, mouseX, mouseY);
+        if (toastTicks > 0) {
+            int w = Math.min(width - 8, font.width(toast) + 12);
+            Draw.box(g, width - w - 4, height - TASKBAR - 20, w, 16, Draw.RAISED, Draw.WARNING);
+            Draw.fit(g, font, toast, width - w + 2, height - TASKBAR - 16, w - 12, Draw.INK);
+        }
+    }
+
+    private void boot(GuiGraphicsExtractor g) {
+        List<String> lines = new ArrayList<>();
+        lines.add("BIOS 1.0 - keyboard, mouse, monitor: OK");
+        if (state == State.OFFLINE) {
+            lines.add("Looking for a server...");
+            lines.add("eth0: no carrier");
+            lines.add("PANIC: root file system not found");
+        }
+        int y = 16;
+        for (String line : lines) {
+            Draw.text(g, font, line, 16, y, line.startsWith("PANIC") ? Draw.ERROR : Draw.DIM);
+            y += 11;
+        }
+        if (state == State.OFFLINE) {
+            y += 8;
+            for (var part : font.split(Component.translatable("os.uocraft.offline"), width - 32)) {
+                g.text(font, part, 16, y, Draw.WARNING, false);
+                y += 11;
+            }
+            String dots = ".".repeat(ticks / 10 % 4);
+            Draw.text(g, font, Component.translatable("os.uocraft.retrying").getString() + dots, 16, y + 8, Draw.INK);
+        }
+    }
+
+    private void icon(GuiGraphicsExtractor g, int index, int mouseX, int mouseY) {
+        int x = 2;
+        int y = 4 + index * ICON_HEIGHT;
+        if (OsWindow.inside(mouseX, mouseY, x, y, ICON_WIDTH, ICON_HEIGHT - 2)) {
+            g.fill(x, y, x + ICON_WIDTH, y + ICON_HEIGHT - 2, 0x30FFFFFF);
+        }
+        int ix = x + ICON_WIDTH / 2 - 10;
+        int iy = y + 2;
+        switch (index) {
+            case 0 -> {
+                Draw.box(g, ix, iy, 20, 18, Draw.DEEP, Draw.INK);
+                Draw.text(g, font, ">_", ix + 4, iy + 5, Draw.ACCENT);
+            }
+            case 1 -> {
+                g.fill(ix, iy + 2, ix + 8, iy + 6, 0xFFD9A534);
+                g.fill(ix, iy + 5, ix + 20, iy + 18, Draw.WARNING);
+            }
+            case 2 -> {
+                g.fill(ix + 3, iy, ix + 17, iy + 18, Draw.INK);
+                for (int line = 4; line < 16; line += 3) {
+                    g.fill(ix + 6, iy + line, ix + 14, iy + line + 1, Draw.LINE);
+                }
+                g.fill(ix + 14, iy + 9, ix + 18, iy + 18, Draw.ACCENT);
+            }
+            case 3 -> {
+                Draw.box(g, ix, iy + 3, 20, 14, Draw.INK, Draw.LINE);
+                for (int step = 0; step < 9; step++) {
+                    g.fill(ix + 1 + step, iy + 4 + step * 2 / 3, ix + 3 + step, iy + 5 + step * 2 / 3, Draw.LINE);
+                    g.fill(ix + 17 - step, iy + 4 + step * 2 / 3, ix + 19 - step, iy + 5 + step * 2 / 3, Draw.LINE);
+                }
+            }
+            default -> {
+                for (int unit = 0; unit < 3; unit++) {
+                    Draw.box(g, ix + 2, iy + unit * 6, 16, 6, Draw.RAISED, Draw.INK);
+                    g.fill(ix + 4, iy + unit * 6 + 2, ix + 6, iy + unit * 6 + 4, Draw.ACCENT);
+                }
+            }
+        }
+        OsWindow app = apps.get(index);
+        String label = app.title.getString();
+        if (font.width(label) > ICON_WIDTH) {
+            label = font.plainSubstrByWidth(label, ICON_WIDTH - 4) + ".";
+        }
+        g.text(font, label, x + (ICON_WIDTH - font.width(label)) / 2, y + 23, Draw.INK, true);
+    }
+
+    private int taskWidth() {
+        String who = user + "@" + host;
+        return Math.min(70, (width - font.width(who) - 12) / apps.size());
+    }
+
+    private void taskbar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        int y = height - TASKBAR;
+        g.fill(0, y, width, height, Draw.DEEP);
+        g.fill(0, y, width, y + 1, Draw.LINE);
+        int w = taskWidth();
+        int x = 2;
+        OsWindow focused = top();
+        for (OsWindow window : apps) {
+            if (window.open) {
+                boolean over = OsWindow.inside(mouseX, mouseY, x, y + 2, w - 2, TASKBAR - 3);
+                g.fill(x, y + 2, x + w - 2, height - 1, over ? Draw.HOVER : window == focused ? Draw.RAISED : Draw.PANEL);
+                if (window == focused) {
+                    g.fill(x, height - 2, x + w - 2, height - 1, Draw.ACCENT);
+                }
+                boolean badge = window == messages && messages.unread;
+                Draw.fit(g, font, window.title.getString(), x + 4, y + 5, w - 10, badge ? Draw.WARNING : Draw.INK);
+                x += w;
+            }
+        }
+        String who = user + "@" + host;
+        Draw.text(g, font, who, width - font.width(who) - 4, y + 5, Draw.ACCENT);
+    }
+
+    // ---- input ----
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (state != State.ONLINE || !event.isLeftMouse()) {
+            return true;
+        }
+        escapeWarned = false;
+        double mx = event.x();
+        double my = event.y();
+        if (my >= height - TASKBAR) {
+            int x = 2;
+            for (OsWindow window : apps) {
+                if (window.open) {
+                    if (mx >= x && mx < x + taskWidth() - 2) {
+                        if (window == top()) {
+                            window.minimized = true;
+                        } else {
+                            raise(window);
+                        }
+                        break;
+                    }
+                    x += taskWidth();
+                }
+            }
+            return true;
+        }
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            OsWindow window = stack.get(i);
+            if (window.minimized || !window.contains(mx, my)) {
+                continue;
+            }
+            raise(window);
+            if (my < window.y + OsWindow.TITLE) {
+                if (mx >= window.x + window.width - 13) {
+                    closeWindow(window);
+                } else if (mx >= window.x + window.width - 25) {
+                    window.minimized = true;
+                } else {
+                    dragging = window;
+                    dragX = (int) mx - window.x;
+                    dragY = (int) my - window.y;
+                }
+            } else {
+                window.click(mx, my, doubleClick);
+            }
+            return true;
+        }
+        for (int i = 0; i < apps.size(); i++) {
+            if (OsWindow.inside(mx, my, 2, 4 + i * ICON_HEIGHT, ICON_WIDTH, ICON_HEIGHT - 2)) {
+                launch(apps.get(i));
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (dragging != null) {
+            dragging.x = (int) event.x() - dragX;
+            dragging.y = (int) event.y() - dragY;
+            clamp(dragging);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        dragging = null;
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            OsWindow window = stack.get(i);
+            if (!window.minimized && window.contains(x, y)) {
+                window.scroll(x, y, (int) -Math.signum(scrollY) * 3);
+                break;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (event.isEscape()) {
+            if (editor.dirty() && !escapeWarned && state == State.ONLINE) {
+                escapeWarned = true;
+                launch(editor);
+                toast(Component.translatable("os.uocraft.unsaved_escape").getString());
+            } else {
+                onClose();
+            }
+            return true;
+        }
+        escapeWarned = false;
+        OsWindow focused = top();
+        if (state == State.ONLINE && focused != null) {
+            focused.key(event);
+        }
+        // Nothing else may react, so that typing never triggers a key of the game
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        OsWindow focused = top();
+        if (state == State.ONLINE && focused != null) {
+            focused.type(event);
+        }
+        return true;
+    }
+}

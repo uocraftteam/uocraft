@@ -37,6 +37,7 @@ public final class ModGameTests {
         ComputerTests.addTests();
         ContentTests.addTests();
         DeskTests.addTests();
+        OsTests.addTests();
     }
 
     static void add(String name, Consumer<GameTestHelper> body) {
