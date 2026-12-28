@@ -22,6 +22,9 @@ public final class ModBlockEntities {
             )
     );
 
+    public static final Supplier<BlockEntityType<ComputerBlockEntity>> COMPUTER_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register("computer", () ->
+            new BlockEntityType<>(ComputerBlockEntity::new, false, ModBlocks.COMPUTER.get()));
+
     public static void registerBlockEntities(IEventBus bus) {
         BLOCK_ENTITY_TYPES.register(bus);
     }

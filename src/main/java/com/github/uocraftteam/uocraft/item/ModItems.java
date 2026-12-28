@@ -40,6 +40,10 @@ public final class ModItems {
     );
 
 
+    public static final DeferredItem<@NotNull Item> NETWORK_CARD = ITEMS.registerItem(
+            "network_card",
+            properties -> new NetworkCardItem(properties.stacksTo(1)));
+
     public static void registerItems(IEventBus eventBus) {
             ITEMS.register(eventBus);
         }

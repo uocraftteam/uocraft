@@ -22,6 +22,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -35,7 +38,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.Nullable;
 
-public final class ComputerBlock extends Block {
+public final class ComputerBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty MOUSE = BooleanProperty.create("mouse");
     public static final BooleanProperty KEYBOARD = BooleanProperty.create("keyboard");
@@ -66,6 +69,42 @@ public final class ComputerBlock extends Block {
         );
     }
 
+
+    /** With the three accessories, the computer can be used. */
+    public static boolean isComplete(BlockState state) {
+        return state.getValue(MOUSE) && state.getValue(KEYBOARD) && state.getValue(MONITOR);
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ComputerBlockEntity(pos, state);
+    }
+
+    @Override
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide() || type != ModBlockEntities.COMPUTER_BLOCK_ENTITY.get()) {
+            return null;
+        }
+        return (tickLevel, pos, tickState, entity) -> ((ComputerBlockEntity) entity).serverTick();
+    }
+
+    @Override
+    protected boolean isSignalSource(BlockState state) {
+        return true;
+    }
+
+    /** {@code direction} points from whoever asks towards the computer. */
+    @Override
+    protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return level.getBlockEntity(pos) instanceof ComputerBlockEntity computer
+                ? computer.redstoneOutput(direction.getOpposite().get3DDataValue())
+                : 0;
+    }
+
+    @Override
+    protected int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return getSignal(state, level, pos, direction);
+    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -115,7 +154,13 @@ public final class ComputerBlock extends Block {
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
         if (stack.isEmpty()) {
-            return InteractionResult.TRY_WITH_EMPTY_HAND; // Goes on to useWithoutItem, which removes accessories
+            return InteractionResult.TRY_WITH_EMPTY_HAND; // Goes on to useWithoutItem, which opens or removes accessories
+        }
+        if (stack.is(ModItems.NETWORK_CARD.get())) {
+            return InteractionResult.PASS; // The card does its own thing
+        }
+        if (isComplete(state)) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
 
         BooleanProperty accessory = stack.is(ModItems.KEYBOARD.get()) ? KEYBOARD
@@ -135,6 +180,17 @@ public final class ComputerBlock extends Block {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        boolean emptyHanded = player.getMainHandItem().isEmpty();
+        if (isComplete(state) && !(player.isSecondaryUseActive() && emptyHanded)) {
+            if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof ComputerBlockEntity computer
+                    && !serverPlayer.isSpectator()) {
+                computer.open(serverPlayer);
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (!emptyHanded) {
+            return InteractionResult.PASS; // Only an empty hand takes accessories out
+        }
         BooleanProperty accessory = state.getValue(MOUSE) ? MOUSE
                 : state.getValue(KEYBOARD) ? KEYBOARD
                 : state.getValue(MONITOR) ? MONITOR
@@ -152,6 +208,15 @@ public final class ComputerBlock extends Block {
             level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
         }
         return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        // Whatever was powered by the computer has to notice
+        for (Direction direction : Direction.values()) {
+            level.updateNeighborsAt(pos.relative(direction), this);
+        }
+        level.updateNeighborsAt(pos, this);
     }
 
     @Override
@@ -185,9 +250,12 @@ public final class ComputerBlock extends Block {
         if (state.getValue(ON_TABLE) && !tableBelow) {
             scheduledTickAccess.scheduleTick(pos, this, 1); // The table is gone: fall off
         }
+        // The block entity joins or leaves the network on the next tick
+        scheduledTickAccess.scheduleTick(pos, this, 1);
+        boolean linked = level.getBlockEntity(pos) instanceof ComputerBlockEntity computer && computer.hasLink();
         return state
                 .setValue(ON_TABLE, state.getValue(ON_TABLE) || tableBelow)
-                .setValue(CONNECTED_TO_SERVER, hasNetwork(level, pos, state.getValue(FACING)));
+                .setValue(CONNECTED_TO_SERVER, linked || hasNetwork(level, pos, state.getValue(FACING)));
     }
 
     @Override
@@ -195,6 +263,8 @@ public final class ComputerBlock extends Block {
         if (state.getValue(ON_TABLE) && !(level.getBlockState(pos.below()).getBlock() instanceof TableBlock)) {
             dropAccessories(level, pos, state);
             level.destroyBlock(pos, true);
+        } else if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
+            computer.refreshNetwork();
         }
     }
 

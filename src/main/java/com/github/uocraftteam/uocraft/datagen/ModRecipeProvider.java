@@ -64,6 +64,14 @@ public final class ModRecipeProvider extends RecipeProvider {
                     .pattern(" I ")
                     .unlockedBy("has_redstone", has(Items.REDSTONE)),
 
+            this.shaped(RecipeCategory.REDSTONE, ModItems.NETWORK_CARD.get(), 1)
+                    .define('I', Items.IRON_INGOT)
+                    .define('G', Items.GOLD_INGOT)
+                    .define('R', Items.REDSTONE)
+                    .pattern("GRG")
+                    .pattern("III")
+                    .unlockedBy("has_redstone", has(Items.REDSTONE)),
+
             this.shaped(RecipeCategory.DECORATIONS, ModBlocks.GREEN_SEMINAR_TABLE.get(), 3)
                     .define('I', Items.IRON_INGOT)
                     .define('G', Items.DYE.pick(DyeColor.GREEN))

@@ -25,6 +25,7 @@ public final class ModCreativeModTabs {
                                 output.accept(ModItems.KEYBOARD);
                                 output.accept(ModItems.MONITOR);
                                 output.accept(ModItems.MOUSE);
+                                output.accept(ModItems.NETWORK_CARD);
                                 output.accept(ModItems.COFFEE);
                                 output.accept(ModItems.MUSIC_DISK_DEMASIADO_JAVA);
                                 output.accept(ModBlocks.COMPUTER);

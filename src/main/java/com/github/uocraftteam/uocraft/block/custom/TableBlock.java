@@ -21,6 +21,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -126,12 +127,27 @@ public final class TableBlock extends HorizontalDirectionalBlock {
         }
     }
 
+    /**
+     * The server next to the row of the table at {@code pos}, or null. With several, every table of the row
+     * picks the same one. Never loads chunks.
+     */
+    public static @Nullable BlockPos findServer(Level level, BlockPos pos) {
+        if (!level.isLoaded(pos) || !(level.getBlockState(pos).getBlock() instanceof TableBlock table)) {
+            return null;
+        }
+        return table.row(level, pos, level.getBlockState(pos).getValue(FACING)).stream()
+                .flatMap(part -> Direction.Plane.HORIZONTAL.stream().map(part::relative))
+                .filter(side -> level.isLoaded(side) && level.getBlockState(side).is(ModBlocks.SERVER_BLOCK))
+                .min(Comparator.naturalOrder())
+                .orElse(null);
+    }
+
     private List<BlockPos> row(Level level, BlockPos pos, Direction facing) {
         List<BlockPos> row = new ArrayList<>();
         row.add(pos);
         for (Direction side : List.of(facing.getClockWise(), facing.getCounterClockWise())) {
             BlockPos next = pos.relative(side);
-            for (int i = 0; i < MAX_ROW && joins(level.getBlockState(next), facing); i++) {
+            for (int i = 0; i < MAX_ROW && level.isLoaded(next) && joins(level.getBlockState(next), facing); i++) {
                 row.add(next);
                 next = next.relative(side);
             }

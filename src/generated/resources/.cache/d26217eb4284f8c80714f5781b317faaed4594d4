@@ -1,4 +1,4 @@
-// 26.4.1	2026-12-26T10:41:30.8432837	uocraft-global/Model Definitions
+// 26.4.1	2026-12-28T19:30:12.0175063	uocraft-global/Model Definitions
 4450980d46484e784cdcc08a1decd323b6a1bfcd assets/uocraft/blockstates/coffee_machine.json
 958f9ab24345b0ad897eed686589a8fec6219292 assets/uocraft/blockstates/computer.json
 4f509651dd370c766dc9e0a973cce155a798eb94 assets/uocraft/blockstates/eii_block.json
@@ -13,6 +13,7 @@ bb2fe670c5bd94b8a536b9c5bd39517a84278a63 assets/uocraft/blockstates/server.json
 7188a181fc5beb8cbdf43df3ebf2aceba76858a8 assets/uocraft/items/monitor.json
 b04cc24b18cf00594f762d3caae11731661bd96e assets/uocraft/items/mouse.json
 d298b3a00670d87aa716afd06a662b01a64e7601 assets/uocraft/items/music_disk_demasiado_java.json
+6c1708a5889ba42ed1265741ba4b2427651467a1 assets/uocraft/items/network_card.json
 e3f1f13a2c2c1701677fb0c6ee238fec24125ece assets/uocraft/items/server.json
 29c44f84255dd06d2d19731d14dbdbfce430e584 assets/uocraft/models/block/coffee_machine_bottom.json
 d1196ab87be5562254dcb0c6195732c4b2936eb1 assets/uocraft/models/block/coffee_machine_top_0.json
@@ -30,3 +31,4 @@ f0e3823cb0c1bdb1a6649e08ce406c1ab428def0 assets/uocraft/models/block/coffee_mach
 f838f78e5da61f26b5fc7774c60f4b10c6c74e86 assets/uocraft/models/item/monitor.json
 b36453d5e74f77a7bf71a34a99aa14b2e1c8df07 assets/uocraft/models/item/mouse.json
 2d60e25c831e795f4591cdeed5ecfa5827847245 assets/uocraft/models/item/music_disk_demasiado_java.json
+40c47fc1ed2b99bbbe91f9808d1d2eceb1a093d2 assets/uocraft/models/item/network_card.json

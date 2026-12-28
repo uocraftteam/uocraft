@@ -64,9 +64,14 @@ final class ComputerTests {
         helper.assertValueEqual(installed(helper), 3, "accessories left after clicking with another item");
         hold(player, ItemStack.EMPTY);
 
+        use(helper, player, POS);
+        helper.assertValueEqual(installed(helper), 3, "a complete computer opens instead of giving accessories back");
         for (int i = 0; i < 3; i++) {
+            // Sneaking is only needed while the computer is complete
+            player.setShiftKeyDown(i == 0);
             use(helper, player, POS);
         }
+        player.setShiftKeyDown(false);
         helper.assertValueEqual(installed(helper), 0, "accessories left");
         helper.assertTrue(!use(helper, player, POS).consumesAction(), "a bare computer should ignore an empty hand");
         for (Item accessory : accessoryItems()) {
