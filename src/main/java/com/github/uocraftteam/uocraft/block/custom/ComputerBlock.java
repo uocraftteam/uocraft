@@ -1,7 +1,8 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
 import com.github.uocraftteam.uocraft.Uocraft;
-import com.github.uocraftteam.uocraft.block.ModBlocks;
+import com.github.uocraftteam.uocraft.computer.ComputerServer;
+import com.github.uocraftteam.uocraft.computer.NetworkGraph;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,6 +14,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -22,6 +24,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -35,7 +38,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.Nullable;
 
-public final class ComputerBlock extends Block {
+public final class ComputerBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty MOUSE = BooleanProperty.create("mouse");
     public static final BooleanProperty KEYBOARD = BooleanProperty.create("keyboard");
@@ -79,13 +82,40 @@ public final class ComputerBlock extends Block {
         Level level = context.getLevel();
         BlockPos pos = context.getClickedPos();
 
-        return this.defaultBlockState()
+        BlockState state = this.defaultBlockState()
                 .setValue(FACING, facing)
                 .setValue(MOUSE, false)
                 .setValue(KEYBOARD, false)
                 .setValue(MONITOR, false)
                 .setValue(ON_TABLE, level.getBlockState(pos.below()).getBlock() instanceof TableBlock)
-                .setValue(CONNECTED_TO_SERVER, hasNetwork(level, pos, facing));
+                .setValue(CONNECTED_TO_SERVER, false);
+        return state.setValue(CONNECTED_TO_SERVER, NetworkGraph.scan(level, pos, state).online());
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ComputerBlockEntity(pos, state);
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, by, stack);
+        if (by instanceof Player player && level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
+            computer.setOwner(player);
+        }
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!oldState.is(this)) {
+            level.scheduleTick(pos, this, 1);
+        }
+    }
+
+    /** With keyboard, mouse and monitor the computer can be used. */
+    public static boolean isComplete(BlockState state) {
+        return state.getValue(MOUSE) && state.getValue(KEYBOARD) && state.getValue(MONITOR);
     }
 
     /**
@@ -114,8 +144,8 @@ public final class ComputerBlock extends Block {
 
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-        if (stack.isEmpty()) {
-            return InteractionResult.TRY_WITH_EMPTY_HAND; // Goes on to useWithoutItem, which removes accessories
+        if (stack.isEmpty() || isComplete(state)) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND; // Goes on to useWithoutItem
         }
 
         BooleanProperty accessory = stack.is(ModItems.KEYBOARD.get()) ? KEYBOARD
@@ -135,6 +165,14 @@ public final class ComputerBlock extends Block {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        // Crouching skips this method if something is in hand, so removing needs an empty one
+        if (isComplete(state) && !player.isSecondaryUseActive()) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                ComputerServer.open(serverPlayer, pos);
+            }
+            return InteractionResult.SUCCESS;
+        }
+
         BooleanProperty accessory = state.getValue(MOUSE) ? MOUSE
                 : state.getValue(KEYBOARD) ? KEYBOARD
                 : state.getValue(MONITOR) ? MONITOR
@@ -172,22 +210,20 @@ public final class ComputerBlock extends Block {
         }
     }
 
-    /** A server right behind gives network, and so does a table below that has it. */
-    private static boolean hasNetwork(LevelReader level, BlockPos pos, Direction facing) {
-        BlockState below = level.getBlockState(pos.below());
-        return level.getBlockState(pos.relative(facing.getOpposite())).is(ModBlocks.SERVER_BLOCK)
-                || below.getBlock() instanceof TableBlock && below.getValue(TableBlock.NETWORK);
-    }
-
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
         boolean tableBelow = level.getBlockState(pos.below()).getBlock() instanceof TableBlock;
+        BlockState updated = state.setValue(ON_TABLE, state.getValue(ON_TABLE) || tableBelow);
         if (state.getValue(ON_TABLE) && !tableBelow) {
             scheduledTickAccess.scheduleTick(pos, this, 1); // The table is gone: fall off
         }
-        return state
-                .setValue(ON_TABLE, state.getValue(ON_TABLE) || tableBelow)
-                .setValue(CONNECTED_TO_SERVER, hasNetwork(level, pos, state.getValue(FACING)));
+        if (!neighborState.is(this)) {
+            scheduledTickAccess.scheduleTick(pos, this, 1); // Lets the rest of the network know
+            if (level instanceof Level) {
+                updated = updated.setValue(CONNECTED_TO_SERVER, NetworkGraph.scan(level, pos, updated).online());
+            }
+        }
+        return updated;
     }
 
     @Override
@@ -195,6 +231,8 @@ public final class ComputerBlock extends Block {
         if (state.getValue(ON_TABLE) && !(level.getBlockState(pos.below()).getBlock() instanceof TableBlock)) {
             dropAccessories(level, pos, state);
             level.destroyBlock(pos, true);
+        } else {
+            NetworkGraph.refresh(level, pos);
         }
     }
 

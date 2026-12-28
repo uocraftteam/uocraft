@@ -1,6 +1,9 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
+import com.github.uocraftteam.uocraft.computer.NetworkGraph;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -23,5 +26,11 @@ public final class ServerBlock extends Block implements EntityBlock {
         level.updateNeighborsAt(pos, state.getBlock());
 
         super.onPlace(state, level, pos, oldState, movedByPiston);
+        level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        NetworkGraph.refresh(level, pos);
     }
 }

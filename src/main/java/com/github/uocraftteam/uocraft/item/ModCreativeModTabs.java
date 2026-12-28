@@ -32,6 +32,7 @@ public final class ModCreativeModTabs {
                                 output.accept(ModBlocks.GREEN_SEMINAR_TABLE);
                                 output.accept(ModBlocks.COFFEE_MACHINE);
                                 output.accept(ModBlocks.SERVER_BLOCK);
+                                output.accept(ModBlocks.NETWORK_CABLE);
                             })
                     .build()
     );
