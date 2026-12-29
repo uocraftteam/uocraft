@@ -102,6 +102,35 @@ public record NetworkGraph(List<BlockPos> computers, List<BlockPos> tables, List
         return new NetworkGraph(computers, tables, servers, saturated);
     }
 
+    /** The shortest way between two blocks of a network, both included, or nothing if there is none. */
+    public static List<BlockPos> path(LevelReader level, BlockPos from, BlockPos to) {
+        Map<BlockPos, BlockPos> previous = new HashMap<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        previous.put(from.immutable(), from.immutable());
+        queue.add(from.immutable());
+        while (!queue.isEmpty() && previous.size() <= MAX_BLOCKS) {
+            BlockPos pos = queue.remove();
+            if (pos.equals(to)) {
+                List<BlockPos> path = new ArrayList<>();
+                for (BlockPos step = pos; !step.equals(from); step = previous.get(step)) {
+                    path.add(step);
+                }
+                path.add(from.immutable());
+                Collections.reverse(path);
+                return path;
+            }
+            BlockState state = level.getBlockState(pos);
+            for (Direction side : Direction.values()) {
+                BlockPos next = pos.relative(side);
+                if (!previous.containsKey(next) && level.hasChunkAt(next) && linked(state, side, level.getBlockState(next))) {
+                    previous.put(next, pos);
+                    queue.add(next);
+                }
+            }
+        }
+        return List.of();
+    }
+
     private static boolean isPart(BlockState state) {
         Block block = state.getBlock();
         return block instanceof ComputerBlock || block instanceof TableBlock || block instanceof ServerBlock

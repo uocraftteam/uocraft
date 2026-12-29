@@ -192,6 +192,18 @@ public final class ComputerBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
+    /** In creative nothing drops, but a used computer gives its item so that its disk is not lost. */
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide() && player.isCreative()
+                && level.getBlockEntity(pos) instanceof ComputerBlockEntity computer && computer.hasData()) {
+            ItemStack stack = new ItemStack(this);
+            stack.applyComponents(computer.collectComponents());
+            popResource(level, pos, stack);
+        }
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
     @Override
     public void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity, ItemStack tool) {
         dropAccessories(level, pos, state);

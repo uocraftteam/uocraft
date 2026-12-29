@@ -6,8 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The tiny markup of the pages of the local network. It is not HTML: "# title", "## subtitle", "- item", paragraphs
@@ -21,7 +19,6 @@ final class Markup {
     record Page(List<Piece> pieces, int height) {
     }
 
-    private static final Pattern LINK = Pattern.compile("\\[([^\\[\\]]{1,80})]\\(([^()\\s]{1,120})\\)");
     private static final int LINE = 10;
 
     private Markup() {
@@ -51,21 +48,27 @@ final class Markup {
                 indent = 10;
                 line = line.substring(2);
             }
-            Matcher matcher = LINK.matcher(line);
             int[] at = {indent, y};
-            int end = 0;
-            while (matcher.find()) {
-                flow(font, pieces, line.substring(end, matcher.start()), color, null, at, indent, width);
-                String target = matcher.group(2);
-                if (target.startsWith("/")) {
-                    target = host + target;
+            int done = 0;
+            for (int open = line.indexOf('['); open >= 0; open = line.indexOf('[', open + 1)) {
+                int middle = line.indexOf("](", open + 1);
+                int close = middle < 0 ? -1 : line.indexOf(')', middle + 2);
+                if (close < 0) {
+                    break;
                 }
-                WebAddress address = WebAddress.parse(target);
-                flow(font, pieces, matcher.group(1), address == null ? color : Theme.LINK,
+                String label = line.substring(open + 1, middle);
+                String target = line.substring(middle + 2, close);
+                if (label.isEmpty() || label.indexOf('[') >= 0 || target.isEmpty() || target.indexOf(' ') >= 0) {
+                    continue;
+                }
+                flow(font, pieces, line.substring(done, open), color, null, at, indent, width);
+                WebAddress address = WebAddress.parse(target.startsWith("/") ? host + target : target);
+                flow(font, pieces, label, address == null ? color : Theme.LINK,
                         address == null ? null : address.toString(), at, indent, width);
-                end = matcher.end();
+                done = close + 1;
+                open = close;
             }
-            flow(font, pieces, line.substring(end), color, null, at, indent, width);
+            flow(font, pieces, line.substring(done), color, null, at, indent, width);
             y = at[1] + LINE + (raw.strip().startsWith("# ") ? 3 : 1);
         }
         return new Page(pieces, y);
@@ -74,8 +77,11 @@ final class Markup {
     /** Places words one after another from {@code at}, going to the next line when they do not fit. */
     private static void flow(Font font, List<Piece> pieces, String text, int color, @Nullable String link, int[] at,
                              int indent, int width) {
-        for (String word : text.split("(?<= )")) {
-            String rest = word;
+        for (int from = 0; from < text.length(); ) {
+            int space = text.indexOf(' ', from);
+            int end = space < 0 ? text.length() : space + 1;
+            String rest = text.substring(from, end);
+            from = end;
             while (!rest.isEmpty()) {
                 if (at[0] > indent && at[0] + font.width(rest.stripTrailing()) > width) {
                     at[0] = indent;

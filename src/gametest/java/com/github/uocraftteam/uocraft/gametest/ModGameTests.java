@@ -27,7 +27,7 @@ import java.util.function.Consumer;
  */
 @EventBusSubscriber(modid = Uocraft.MODID)
 public final class ModGameTests {
-    private record Test(Consumer<GameTestHelper> body, boolean required) {
+    private record Test(Consumer<GameTestHelper> body, boolean required, int ticks) {
     }
 
     private static final Map<String, Test> TESTS = new LinkedHashMap<>();
@@ -41,12 +41,17 @@ public final class ModGameTests {
     }
 
     static void add(String name, Consumer<GameTestHelper> body) {
-        TESTS.put(name, new Test(body, true));
+        add(name, body, 20);
+    }
+
+    /** For a test that has to wait longer than usual. */
+    static void add(String name, Consumer<GameTestHelper> body, int ticks) {
+        TESTS.put(name, new Test(body, true, ticks));
     }
 
     /** A test for a bug that is not fixed yet: it is reported but does not fail the run. */
     static void addKnownBug(String name, Consumer<GameTestHelper> body) {
-        TESTS.put(name, new Test(body, false));
+        TESTS.put(name, new Test(body, false, 20));
     }
 
     private static Identifier id(String name) {
@@ -67,6 +72,6 @@ public final class ModGameTests {
                 ResourceKey.create(Registries.TEST_FUNCTION, id(name)),
                 // The padding keeps the blocks of one test away from the next one
                 new TestData<>(environment, Level.OVERWORLD, Identifier.withDefaultNamespace("empty"),
-                        20, 0, test.required(), Rotation.NONE, false, 1, 1, false, 8))));
+                        test.ticks(), 0, test.required(), Rotation.NONE, false, 1, 1, false, 8))));
     }
 }

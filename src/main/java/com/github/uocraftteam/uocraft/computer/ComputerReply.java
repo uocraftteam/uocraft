@@ -19,7 +19,7 @@ public record ComputerReply(BlockPos pos, Kind kind, String title, List<String> 
     private static final int MAX_LINES = VirtualFileSystem.MAX_FILE_CHARS + 1;
 
     public enum Kind {
-        /** Opens the screen. The title is the prompt. */
+        /** Opens the screen. The title is the prompt and the only line the number of unread messages. */
         OPEN,
         /** Output of a command. The title is the new prompt. */
         OUTPUT,
@@ -31,7 +31,14 @@ public record ComputerReply(BlockPos pos, Kind kind, String title, List<String> 
         SAVED,
         PAGE,
         /** Each line is "address", "name", "server or computer", "up or down" and flags, separated by tabs. */
-        NETWORK
+        NETWORK,
+        /** The title is the completed text; the first line is what was asked and the rest the choices. */
+        COMPLETION,
+        BOOKMARKS,
+        /** The title says whether messages are accepted ("y" or "n") and the lines are the history. */
+        CHAT,
+        /** A message has arrived: the title is who sends it and the line its text. */
+        NOTIFY
     }
 
     public static final Type<ComputerReply> TYPE =

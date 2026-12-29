@@ -61,7 +61,38 @@ enum Icon {
             "kkkk....kkkk",
             "kbbk....kbbk",
             "kbbk....kbbk",
-            "kkkk....kkkk");
+            "kkkk....kkkk"),
+    CHAT(
+            ".kkkkkkk....",
+            "kwwwwwwwk...",
+            "kwggggwwk...",
+            "kwwwwwwwkk..",
+            "kwggwwkbbbk.",
+            ".kkkkkkbbbbk",
+            ".kk...kbwwbk",
+            "......kbbbbk",
+            ".......kkbk.",
+            ".........kk."),
+    COMPUTER(
+            ".kkkkkkkkkk.",
+            ".kbbbbbbbbk.",
+            ".kbwwbbbbbk.",
+            ".kbbbbbbbbk.",
+            ".kbbbbbbbbk.",
+            ".kkkkkkkkkk.",
+            "....kwwk....",
+            "..kkkkkkkk..",
+            "..kddgdgdk..",
+            "..kkkkkkkk.."),
+    SERVER(
+            ".kkkkkkkkkk.",
+            ".kwwwwwwwgk.",
+            ".kkkkkkkkkk.",
+            ".kwwwwwwwgk.",
+            ".kkkkkkkkkk.",
+            ".kwwwwwwwyk.",
+            ".kkkkkkkkkk.",
+            ".kk......kk.");
 
     static final int WIDTH = 12;
 

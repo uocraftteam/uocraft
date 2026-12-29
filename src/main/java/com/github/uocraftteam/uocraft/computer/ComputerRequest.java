@@ -13,7 +13,19 @@ public record ComputerRequest(BlockPos pos, Op op, String argument, String data)
     public static final int MAX_ARGUMENT = 256;
 
     public enum Op {
-        COMMAND, LIST, READ, WRITE, MAKE_DIRECTORY, CREATE_FILE, DELETE, PAGE, NETWORK
+        COMMAND, LIST, READ, WRITE, MAKE_DIRECTORY, CREATE_FILE, DELETE, PAGE, NETWORK,
+        /** The argument is what there is before the cursor of the terminal. */
+        COMPLETE,
+        /** The argument is the source and the data the destination. */
+        MOVE, COPY,
+        BOOKMARKS,
+        /** Adds the address to the bookmarks, or takes it out. */
+        BOOKMARK,
+        CHAT_OPEN,
+        /** The argument is the computer, or "all", and the data the text. */
+        CHAT_SEND,
+        /** The argument is "y" or "n". */
+        MESG
     }
 
     public static final Type<ComputerRequest> TYPE =

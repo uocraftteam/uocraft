@@ -28,7 +28,13 @@ Sobre una mesa, la torre se queda encima hasta que instalas el monitor; entonces
 
 ### El sistema operativo
 
-Tiene un escritorio con ventanas: **Terminal**, **Archivos**, **Editor**, **Navegador** y **Red**. Las ventanas se arrastran por su barra de título y Escape cierra el ordenador. Cada ordenador tiene su propio disco y su propio nombre, que se guardan con el mundo y siguen dentro si lo rompes y lo vuelves a colocar.
+Tiene un escritorio con ventanas: **Terminal**, **Archivos**, **Editor**, **Navegador**, **Red** y **Chat**. Las ventanas se mueven por la barra de título, se estiran por los bordes, se minimizan a la barra de abajo y se maximizan (también con doble clic en el título). Escape cierra el ordenador; al volver, las ventanas siguen donde estaban. Cada ordenador tiene su propio disco y su propio nombre, que se guardan con el mundo.
+
+Romper un ordenador o un servidor no pierde nada: el objeto lo recuerda, también en creativo. Un ordenador colocado con comandos queda para el primero que lo use.
+
+- **Terminal:** Tab completa nombres, flecha arriba repite órdenes, Ctrl+C cancela, Ctrl+L limpia. Se selecciona con el ratón; Ctrl+Mayús+C copia y Ctrl+Mayús+V pega.
+- **Editor:** Ctrl+C, X, V y A, Ctrl+Z para deshacer, Ctrl+Y para rehacer y Ctrl+S para guardar. Avisa antes de cerrar sin guardar.
+- **Archivos:** renombrar, copiar, cortar, pegar y borrar (pide confirmación).
 
 ### Recetas
 
@@ -73,16 +79,25 @@ Va por el suelo y se une por los seis lados a otros cables, servidores, ordenado
 
 El servidor da a cada ordenador una dirección como `10.0.0.2`. Si en una red hay dos servidores, manda uno de ellos, siempre el mismo. Solo se puede hablar con equipos que estén en una zona cargada del mundo; los demás aparecen apagados.
 
-En la terminal, `help` muestra los comandos. Algunos:
+En la terminal, `help` muestra los comandos y `man comando` explica cada uno. Hay los de siempre (`ls`, `grep`, `find`, `sort`, `uniq`, `cut`, `tr`...), que se encadenan con `|`, `;`, `&&` y `||`. Algunos de red:
 
 | Comando | Para qué |
 |---|---|
-| `hostname secretaria` | Cambiar el nombre del equipo |
+| `hostname secretaria` | Cambiar el nombre del equipo (no puede repetirse) |
 | `arp`, `nmap` | Ver los equipos de la red |
 | `ping secretaria` | Comprobar que responde |
+| `traceroute secretaria` | Contar los cables que hay hasta él |
 | `ssh secretaria` | Manejar ese ordenador hasta escribir `exit` |
 | `scp apuntes secretaria:apuntes` | Copiar un archivo a otro equipo |
 | `curl http://secretaria/` | Ver su página como texto |
+| `msg secretaria hola` | Mandarle un mensaje (`msg all ...` a todos) |
+| `mesg n` | No recibir mensajes |
+
+Cuando algo viaja por la red, los cables del camino sueltan chispas un momento. La ventana **Red** dibuja el servidor y los equipos; con doble clic se ve su web o se entra en él.
+
+### Chat
+
+La ventana **Chat** manda mensajes a un equipo o a todos. Si llega uno con la ventana cerrada, sale un aviso en el escritorio. Cada ordenador guarda sus últimos 30 mensajes. Solo llegan por la red: a un equipo sin cable o sin cargar no le llega nada.
 
 ### Quién puede entrar
 
@@ -90,7 +105,12 @@ Solo quien colocó el ordenador puede entrar con `ssh` o `scp`. Para dejar entra
 
 ### Tu propia página web
 
-Lo que escribas en `/var/www/index.html` lo ven los demás en su Navegador, en `http://nombre-de-tu-equipo/`.
+Lo que escribas en `/var/www/index.html` lo ven los demás en su Navegador, en `http://nombre-de-tu-equipo/`. El botón **Editar mi web** abre ese archivo.
+
+La portada del Navegador, `http://gateway/`, lista todos los equipos con web publicada, con su título. La estrella guarda la página en los marcadores de tu ordenador.
+
+1. Pulsa **Editar mi web**, escribe `# Apuntes de Ana` y guarda.
+2. En otro ordenador de la red, abre el Navegador: ahí está tu web.
 
 ```text
 # Título

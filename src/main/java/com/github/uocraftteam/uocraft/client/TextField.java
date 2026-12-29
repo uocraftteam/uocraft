@@ -21,6 +21,16 @@ final class TextField {
         return value;
     }
 
+    String beforeCursor() {
+        return value.substring(0, cursor);
+    }
+
+    void replaceBeforeCursor(String text) {
+        String after = value.substring(cursor);
+        set(text + after);
+        cursor = Math.min(text.length(), value.length());
+    }
+
     void set(String text) {
         value = text.length() > maxLength ? text.substring(0, maxLength) : text;
         cursor = value.length();
@@ -36,7 +46,8 @@ final class TextField {
     }
 
     boolean key(KeyEvent event) {
-        if (event.isPaste()) {
+        boolean control = event.hasControlDown() && !event.hasAltDown();
+        if (control && event.shortcutKey() == 'v') {
             type(Minecraft.getInstance().keyboardHandler.getClipboard().lines().findFirst().orElse(""));
         } else if (event.key() == InputConstants.KEY_BACKSPACE) {
             if (cursor > 0) {
@@ -51,29 +62,14 @@ final class TextField {
             cursor = Math.max(0, cursor - 1);
         } else if (event.isRight()) {
             cursor = Math.min(value.length(), cursor + 1);
-        } else if (event.key() == InputConstants.KEY_HOME) {
+        } else if (event.key() == InputConstants.KEY_HOME || control && event.shortcutKey() == 'a') {
             cursor = 0;
-        } else if (event.key() == InputConstants.KEY_END) {
+        } else if (event.key() == InputConstants.KEY_END || control && event.shortcutKey() == 'e') {
             cursor = value.length();
         } else {
             return false;
         }
         return true;
-    }
-
-    /** The same as {@link #draw} with all characters of the same width, for the terminal. */
-    void drawMonospaced(GuiGraphicsExtractor graphics, Font font, String prompt, int x, int y, int width, boolean focused) {
-        int columns = Math.max(8, width / Theme.CELL);
-        String shownPrompt = prompt.length() > columns / 2 ? prompt.substring(prompt.length() - columns / 2) : prompt;
-        int room = columns - shownPrompt.length() - 1;
-        int from = Math.max(0, cursor - room);
-        Theme.monospaced(graphics, font, shownPrompt, x, y, Theme.ACCENT);
-        int start = x + shownPrompt.length() * Theme.CELL;
-        Theme.monospaced(graphics, font, value.substring(from, Math.min(value.length(), from + room)), start, y, Theme.TEXT);
-        if (focused && Util.getMillis() / 500 % 2 == 0) {
-            int at = start + (cursor - from) * Theme.CELL;
-            graphics.fill(at, y - 1, at + 1, y + 9, Theme.TEXT);
-        }
     }
 
     /** Draws the text after a prompt, scrolled so that the cursor is always visible. */
@@ -89,10 +85,25 @@ final class TextField {
         while (from < cursor && font.width(value.substring(from, cursor)) > room) {
             from++;
         }
-        String visible = font.plainSubstrByWidth(value.substring(from), room);
+        String visible = font.plainSubstrByWidth(value.substring(from), Math.max(0, room));
         Theme.text(graphics, font, visible, start, y, Theme.TEXT);
         if (focused && Util.getMillis() / 500 % 2 == 0) {
             int at = start + font.width(value.substring(from, cursor));
+            graphics.fill(at, y - 1, at + 1, y + 9, Theme.TEXT);
+        }
+    }
+
+    /** The same as {@link #draw} with all characters of the same width, for the terminal. */
+    void drawMonospaced(GuiGraphicsExtractor graphics, Font font, String prompt, int x, int y, int width, boolean focused) {
+        int columns = Math.max(8, width / Theme.CELL);
+        String shownPrompt = prompt.length() > columns / 2 ? prompt.substring(prompt.length() - columns / 2) : prompt;
+        int room = columns - shownPrompt.length() - 1;
+        int from = Math.max(0, cursor - room);
+        Theme.monospaced(graphics, font, shownPrompt, x, y, Theme.ACCENT);
+        int start = x + shownPrompt.length() * Theme.CELL;
+        Theme.monospaced(graphics, font, value.substring(from, Math.min(value.length(), from + room)), start, y, Theme.TEXT);
+        if (focused && Util.getMillis() / 500 % 2 == 0) {
+            int at = start + (cursor - from) * Theme.CELL;
             graphics.fill(at, y - 1, at + 1, y + 9, Theme.TEXT);
         }
     }

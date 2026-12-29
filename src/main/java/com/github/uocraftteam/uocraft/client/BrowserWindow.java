@@ -1,38 +1,66 @@
 package com.github.uocraftteam.uocraft.client;
 
+import com.github.uocraftteam.uocraft.block.custom.ComputerBlockEntity;
 import com.github.uocraftteam.uocraft.computer.ComputerReply;
 import com.github.uocraftteam.uocraft.computer.ComputerRequest;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /** Shows the pages that the computers of the network publish. */
 final class BrowserWindow extends OsWindow {
-    private static final String HOME = "about:home";
+    static final String HOME = "http://gateway/";
+    private static final String BOOKMARKS = "about:bookmarks";
     private static final int MAX_HISTORY = 30;
 
     private final TextField address = new TextField(200);
-    private final List<String> history = new ArrayList<>();
+    private final List<String> back = new ArrayList<>();
+    private final List<String> forward = new ArrayList<>();
     private final List<String> source = new ArrayList<>();
+    private final List<String> bookmarks = new ArrayList<>();
     private String current = HOME;
     private String error = "";
     private int scrolled;
 
     BrowserWindow(OsScreen os) {
-        super(os, Icon.BROWSER, "browser", 250, 150);
+        super(os, Program.BROWSER);
+        send(ComputerRequest.Op.BOOKMARKS, "", "");
         load(HOME);
+    }
+
+    @Override
+    Object save() {
+        return current;
+    }
+
+    @Override
+    void restore(Object state) {
+        load((String) state);
     }
 
     void visit(String url) {
         if (!url.equals(current)) {
-            history.add(current);
-            if (history.size() > MAX_HISTORY) {
-                history.removeFirst();
-            }
+            push(back, current);
+            forward.clear();
         }
         load(url);
+    }
+
+    private static void push(List<String> history, String url) {
+        history.add(url);
+        if (history.size() > MAX_HISTORY) {
+            history.removeFirst();
+        }
+    }
+
+    private void move(List<String> from, List<String> to) {
+        if (!from.isEmpty()) {
+            push(to, current);
+            load(from.removeLast());
+        }
     }
 
     private void load(String url) {
@@ -42,8 +70,8 @@ final class BrowserWindow extends OsWindow {
         error = "";
         source.clear();
         source.add(translate("loading"));
-        if (url.equals(HOME)) {
-            send(ComputerRequest.Op.NETWORK, "", "");
+        if (url.equals(BOOKMARKS)) {
+            send(ComputerRequest.Op.BOOKMARKS, "", "");
         } else {
             send(ComputerRequest.Op.PAGE, url, "");
         }
@@ -51,45 +79,52 @@ final class BrowserWindow extends OsWindow {
 
     @Override
     void receive(ComputerReply reply) {
-        if (reply.kind() == ComputerReply.Kind.NETWORK && current.equals(HOME)) {
-            source.clear();
-            source.add("# " + translate("home.title"));
-            if (!reply.error().isEmpty()) {
-                source.add(translate("page." + reply.error()));
-            }
-            int before = source.size();
-            for (String line : reply.lines()) {
-                String[] parts = line.split("\t", -1);
-                if (parts[4].contains("web,")) {
-                    source.add("- [" + parts[1] + "](" + parts[1] + "/)  " + parts[0]);
+        if (reply.kind() == ComputerReply.Kind.BOOKMARKS) {
+            bookmarks.clear();
+            bookmarks.addAll(reply.lines());
+            if (current.equals(BOOKMARKS)) {
+                source.clear();
+                source.add("# " + translate("bookmarks"));
+                bookmarks.forEach(url -> source.add("- [" + url + "](" + url + ")"));
+                if (bookmarks.isEmpty()) {
+                    source.add(translate("no_bookmarks"));
                 }
             }
-            if (source.size() == before) {
-                source.add(translate("home.empty"));
-            }
-        } else if (reply.kind() == ComputerReply.Kind.PAGE && !current.equals(HOME)) {
+        } else if (reply.kind() == ComputerReply.Kind.PAGE && !current.equals(BOOKMARKS)) {
             current = reply.title();
             address.set(current);
             source.clear();
             error = reply.error();
+            if (current.equals(HOME)) {
+                source.add("# " + translate("home.title"));
+                if (reply.lines().isEmpty() && error.isEmpty()) {
+                    source.add(translate("home.empty"));
+                }
+            }
             source.addAll(reply.lines());
         }
     }
 
-    private Area backButton(Area content) {
-        return new Area(content.x() + 2, content.y() + 2, 14, Theme.BUTTON);
+    private Area tool(Area content, int index) {
+        return new Area(content.x() + 2 + index * 14, content.y() + 2, 12, Theme.BUTTON);
     }
 
-    private Area homeButton(Area content) {
-        return new Area(content.x() + 18, content.y() + 2, 34, Theme.BUTTON);
+    private Area starButton(Area content) {
+        return new Area(content.right() - 14, content.y() + 2, 12, Theme.BUTTON);
     }
 
     private Area addressArea(Area content) {
-        return new Area(content.x() + 54, content.y() + 2, content.width() - 56, Theme.BUTTON);
+        return new Area(content.x() + 44, content.y() + 2, content.width() - 60, Theme.BUTTON);
+    }
+
+    private Area link(Area content, int index) {
+        // The last label is the longest one, so it gets more room
+        int width = (content.width() - 4) / 7;
+        return new Area(content.x() + 2 + index * 2 * width, content.y() + 16, (index < 2 ? 2 : 3) * width - 2, Theme.BUTTON);
     }
 
     private Area body(Area content) {
-        return new Area(content.x(), content.y() + 16, content.width(), content.height() - 16);
+        return new Area(content.x(), content.y() + 30, content.width(), content.height() - 30);
     }
 
     private Markup.Page page(Area body) {
@@ -99,18 +134,23 @@ final class BrowserWindow extends OsWindow {
 
     @Override
     void drawContent(GuiGraphicsExtractor graphics, Area content, int mouseX, int mouseY, boolean focused) {
-        Theme.button(graphics, font, backButton(content), "<", backButton(content).contains(mouseX, mouseY));
-        Theme.button(graphics, font, homeButton(content), translate("home"), homeButton(content).contains(mouseX, mouseY));
+        Theme.button(graphics, font, tool(content, 0), "<", mouseX, mouseY);
+        Theme.button(graphics, font, tool(content, 1), ">", mouseX, mouseY);
+        Theme.button(graphics, font, tool(content, 2), "↻", mouseX, mouseY);
+        Theme.button(graphics, font, starButton(content), bookmarks.contains(current) ? "★" : "☆", mouseX, mouseY);
         Area field = addressArea(content);
         graphics.fill(field.x(), field.y(), field.right(), field.bottom(), Theme.PANEL);
         address.draw(graphics, font, "", field.x() + 3, field.y() + 2, field.width() - 6, focused);
+        Theme.button(graphics, font, link(content, 0), translate("home"), mouseX, mouseY);
+        Theme.button(graphics, font, link(content, 1), translate("bookmarks"), mouseX, mouseY);
+        Theme.button(graphics, font, link(content, 2), translate("edit_web"), mouseX, mouseY);
 
         Area body = body(content);
         graphics.fill(body.x(), body.y(), body.right(), body.bottom(), 0xFF141920);
         graphics.enableScissor(body.x(), body.y(), body.right(), body.bottom());
         if (!error.isEmpty()) {
-            Theme.text(graphics, font, translate("page.error"), body.x() + 5, body.y() + 5, Theme.BAD);
-            graphics.textWithWordWrap(font, net.minecraft.network.chat.Component.literal(translate("page." + error)),
+            Theme.label(graphics, font, translate("page.error"), body.x() + 5, body.y() + 5, body.width() - 10, Theme.BAD, mouseX, mouseY);
+            graphics.textWithWordWrap(font, Component.literal(translate("page." + error)),
                     body.x() + 5, body.y() + 18, body.width() - 10, Theme.TEXT, false);
         } else {
             Markup.Page page = page(body);
@@ -135,17 +175,28 @@ final class BrowserWindow extends OsWindow {
 
     @Override
     void click(Area content, double x, double y, boolean doubleClick) {
-        if (backButton(content).contains(x, y)) {
-            if (!history.isEmpty()) {
-                load(history.removeLast());
+        if (hit(tool(content, 0), x, y)) {
+            move(back, forward);
+        } else if (hit(tool(content, 1), x, y)) {
+            move(forward, back);
+        } else if (hit(tool(content, 2), x, y)) {
+            load(current);
+        } else if (hit(starButton(content), x, y)) {
+            if (!current.equals(BOOKMARKS)) {
+                send(ComputerRequest.Op.BOOKMARK, current, "");
             }
-        } else if (homeButton(content).contains(x, y)) {
+        } else if (hit(link(content, 0), x, y)) {
             visit(HOME);
+        } else if (hit(link(content, 1), x, y)) {
+            visit(BOOKMARKS);
+        } else if (hit(link(content, 2), x, y)) {
+            os.edit(ComputerBlockEntity.WEB_ROOT + "/index.html");
         } else if (body(content).contains(x, y) && error.isEmpty()) {
             Area body = body(content);
             for (Markup.Piece piece : page(body).pieces()) {
                 Area area = new Area(body.x() + 5 + piece.x(), body.y() + 4 + piece.y() - scrolled, font.width(piece.text()), LINE);
                 if (piece.link() != null && area.contains(x, y)) {
+                    os.clickSound();
                     visit(piece.link());
                     return;
                 }
@@ -157,7 +208,7 @@ final class BrowserWindow extends OsWindow {
     void key(KeyEvent event) {
         if (event.isConfirmation()) {
             String url = address.value().strip();
-            visit(url.isEmpty() || url.equals(HOME) ? HOME : url.startsWith("http://") ? url : "http://" + url);
+            visit(url.isEmpty() ? HOME : url.equals(BOOKMARKS) || url.startsWith("http://") ? url : "http://" + url);
         } else {
             address.key(event);
         }
@@ -165,9 +216,6 @@ final class BrowserWindow extends OsWindow {
 
     @Override
     void type(String text) {
-        if (address.value().equals(HOME)) {
-            address.set("");
-        }
         address.type(text);
     }
 

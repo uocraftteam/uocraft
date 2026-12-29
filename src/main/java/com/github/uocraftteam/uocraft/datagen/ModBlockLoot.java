@@ -27,18 +27,21 @@ public final class ModBlockLoot extends BlockLootSubProvider {
     @Override
     protected void generate() {
         this.dropSelf(ModBlocks.EII_BLOCK.get());
-        // The item remembers which disk was inside
-        this.add(ModBlocks.COMPUTER.get(), block -> LootTable.lootTable().withPool(this.applyExplosionCondition(block,
-                LootPool.lootPool()
-                        .setRolls(ContextIntProviders.exactly(1))
-                        .add(LootItem.lootTableItem(block)
-                                .apply(CopyComponentsFunction.copyComponentsFromBlockEntity(LootContextParams.BLOCK_ENTITY)
-                                        .include(ModDataComponents.DISK_ID.get()))))));
+        this.add(ModBlocks.COMPUTER.get(), ModBlockLoot::keepingData);
         this.dropSelf(ModBlocks.NETWORK_CABLE.get());
         this.dropSelf(ModBlocks.GREEN_SEMINAR_TABLE.get());
-        this.dropSelf(ModBlocks.SERVER_BLOCK.get());
+        this.add(ModBlocks.SERVER_BLOCK.get(), ModBlockLoot::keepingData);
         this.add(ModBlocks.COFFEE_MACHINE.get(), noDrop());
     }
+    /** The item remembers what was inside. It always drops, even from explosions, so that nothing is lost. */
+    private static LootTable.Builder keepingData(Block block) {
+        return LootTable.lootTable().withPool(LootPool.lootPool()
+                .setRolls(ContextIntProviders.exactly(1))
+                .add(LootItem.lootTableItem(block)
+                        .apply(CopyComponentsFunction.copyComponentsFromBlockEntity(LootContextParams.BLOCK_ENTITY)
+                                .include(ModDataComponents.DISK_ID.get()))));
+    }
+
     @Override
     protected @NonNull Iterable<Block> getKnownBlocks() {
         return ModBlocks.BLOCKS.getEntries()

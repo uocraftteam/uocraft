@@ -28,7 +28,13 @@ On a table, the tower stays on top until you install the monitor; then it moves 
 
 ### The operating system
 
-It has a desktop with windows: **Terminal**, **Files**, **Editor**, **Browser** and **Network**. Drag the windows by their title bar; Escape closes the computer. Each computer has its own disk and name, which are saved with the world and stay inside if you break it and place it again.
+It has a desktop with windows: **Terminal**, **Files**, **Editor**, **Browser**, **Network** and **Chat**. Windows move by their title bar, resize by their borders, minimize to the bar below and maximize (also by double clicking the title). Escape closes the computer; when you come back, the windows are where you left them. Each computer has its own disk and name, saved with the world.
+
+Breaking a computer or a server loses nothing: the item remembers it, in creative too. A computer placed with commands belongs to whoever uses it first.
+
+- **Terminal:** Tab completes names, up arrow repeats commands, Ctrl+C cancels, Ctrl+L clears. Select with the mouse; Ctrl+Shift+C copies and Ctrl+Shift+V pastes.
+- **Editor:** Ctrl+C, X, V and A, Ctrl+Z to undo, Ctrl+Y to redo and Ctrl+S to save. It warns you before closing without saving.
+- **Files:** rename, copy, cut, paste and delete (it asks first).
 
 ### Recipes
 
@@ -73,16 +79,25 @@ It runs along the floor and joins cables, servers, computers and tables on all s
 
 The server gives each computer an address such as `10.0.0.2`. If a network has two servers, one of them is in charge, always the same one. You can only reach machines in a loaded part of the world; the others show as off.
 
-In the terminal, `help` lists the commands. Some of them:
+In the terminal, `help` lists the commands and `man command` explains each one. There are the usual ones (`ls`, `grep`, `find`, `sort`, `uniq`, `cut`, `tr`...), chained with `|`, `;`, `&&` and `||`. Some network ones:
 
-| Command | What it does |
+| Command | What for |
 |---|---|
-| `hostname office` | Renames the computer |
-| `arp`, `nmap` | Lists the machines of the network |
-| `ping office` | Checks that it answers |
-| `ssh office` | Controls that computer until you type `exit` |
-| `scp notes office:notes` | Copies a file to another computer |
-| `curl http://office/` | Shows its page as text |
+| `hostname office` | Rename the computer (names cannot repeat) |
+| `arp`, `nmap` | See the computers of the network |
+| `ping office` | Check that it answers |
+| `traceroute office` | Count the cables up to it |
+| `ssh office` | Control that computer until you type `exit` |
+| `scp notes office:notes` | Copy a file to another computer |
+| `curl http://office/` | See its page as text |
+| `msg office hello` | Send it a message (`msg all ...` for everyone) |
+| `mesg n` | Do not take messages |
+
+When something travels through the network, the cables on the way spark for a moment. The **Network** window draws the server and the computers; double click one to see its web or log in.
+
+### Chat
+
+The **Chat** window sends messages to one computer or to all. If one arrives while the window is closed, a notice shows on the desktop. Each computer keeps its last 30 messages. They only travel through the network: a computer without cable or not loaded gets nothing.
 
 ### Who can log in
 
@@ -90,7 +105,12 @@ Only the player who placed a computer can log in with `ssh` or `scp`. To let som
 
 ### Your own web page
 
-What you write in `/var/www/index.html` can be read by others in their Browser, at `http://your-computer-name/`.
+Whatever you write in `/var/www/index.html` is seen by the others in their Browser, at `http://your-computer-name/`. The **Edit my web** button opens that file.
+
+The Browser starts at `http://gateway/`, which lists every computer with a published web, with its title. The star saves the page in the bookmarks of your computer.
+
+1. Click **Edit my web**, write `# Ana's notes` and save.
+2. On another computer of the network, open the Browser: there is your web.
 
 ```text
 # Title

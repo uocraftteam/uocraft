@@ -79,6 +79,10 @@ public final class ComputerBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    public boolean hasData() {
+        return modified;
+    }
+
     public @Nullable UUID owner() {
         return owner;
     }
@@ -165,6 +169,15 @@ public final class ComputerBlockEntity extends BlockEntity {
         owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
         ownerName = input.getStringOr("owner_name", "");
         leaseServer = input.read("lease_server", BlockPos.CODEC).orElse(null);
+    }
+
+    /** A creative copy of a computer with its data would send the whole disk to the client: leave everything out. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void removeComponentsFromTag(ValueOutput output) {
+        for (String key : List.of("disk_id", "disk", "modified", "owner", "owner_name", "lease_server")) {
+            output.discard(key);
+        }
     }
 
     @Override

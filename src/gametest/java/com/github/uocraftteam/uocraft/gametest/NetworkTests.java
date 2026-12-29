@@ -32,6 +32,12 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 
+import com.github.uocraftteam.uocraft.computer.Chat;
+import com.github.uocraftteam.uocraft.computer.Traffic;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.storage.TagValueOutput;
 import java.util.List;
 import java.util.UUID;
 
@@ -63,6 +69,19 @@ final class NetworkTests {
         ModGameTests.add("net/the_first_server_is_in_charge", NetworkTests::twoServers);
         ModGameTests.add("net/a_cable_gives_network_to_a_bench", NetworkTests::bench);
         ModGameTests.add("net/too_big_a_network_does_not_work", NetworkTests::saturation);
+        ModGameTests.add("os/commands_chain_and_work_on_text", NetworkTests::textCommands);
+        ModGameTests.add("os/tab_completes", NetworkTests::completion);
+        ModGameTests.add("os/files_are_renamed_moved_and_copied", NetworkTests::transfers);
+        ModGameTests.add("os/unowned_computers_are_claimed", NetworkTests::claiming);
+        ModGameTests.add("os/creative_keeps_disks_and_servers", NetworkTests::creative);
+        ModGameTests.add("os/copies_with_data_leak_nothing", NetworkTests::pickBlock);
+        ModGameTests.add("os/old_shelves_still_load", NetworkTests::oldShelf);
+        ModGameTests.add("net/the_portal_lists_the_webs", NetworkTests::portal);
+        ModGameTests.add("net/bookmarks_are_kept_on_the_disk", NetworkTests::bookmarks);
+        ModGameTests.add("net/computers_chat", NetworkTests::chat);
+        ModGameTests.add("net/chat_is_bounded", NetworkTests::chatLimits, Chat.WINDOW_TICKS + 20);
+        ModGameTests.add("net/traffic_follows_the_cables", NetworkTests::traffic);
+        ModGameTests.add("net/names_are_not_repeated", NetworkTests::names);
     }
 
     private static BlockState computer() {
@@ -448,6 +467,346 @@ final class NetworkTests {
             helper.assertTrue(!connected(helper, table.above()), "computer disconnected");
             helper.succeed();
         });
+    }
+
+    private static void textCommands(GameTestHelper helper) {
+        helper.setBlock(A, computer());
+        FakePlayer player = user(helper, "ana");
+        expect(helper, player, A, "echo b > l; echo a >> l && echo b >> l ; echo 10:x >> l", "");
+        expect(helper, player, A, "sort l", "10:x\na\nb\nb");
+        expect(helper, player, A, "sort -r -u l", "b\na\n10:x");
+        expect(helper, player, A, "cat l | sort | uniq -c", "1 10:x\n1 a\n2 b");
+        expect(helper, player, A, "cat l | sort | uniq -d", "b");
+        expect(helper, player, A, "cat l | grep : | cut -d : -f 2", "x");
+        expect(helper, player, A, "echo hello | cut -c 1-2,5", "heo");
+        expect(helper, player, A, "echo hello | tr a-y b-z", "ifmmp");
+        expect(helper, player, A, "echo hello | tr -d l", "heo");
+        expect(helper, player, A, "echo x | tr z-a b", "tr: invalid range");
+        // It used to hang the server: the last character there is, at the end of a range
+        expect(helper, player, A, "echo hello | tr -d \uFF80-\uFFFF", "hello");
+        expect(helper, player, A, "cut -f 0 l", "cut: invalid list: 0");
+        expect(helper, player, A, "sort -x l", "sort: invalid option -- 'x'");
+        expect(helper, player, A, "cd nowhere && echo no", "cd: nowhere: No such file or directory");
+        expect(helper, player, A, "cat nothing || echo yes", "cat: nothing: No such file or directory\nyes");
+        expect(helper, player, A, "grep zzz l && echo no; echo after", "after");
+        expect(helper, player, A, "pwd || echo no", "/home/user");
+        expect(helper, player, A, "mkdir d && touch d/note.txt d/other", "");
+        expect(helper, player, A, "find . -name '*.txt'", "./d/note.txt\n./readme.txt");
+        expect(helper, player, A, "find d -type f", "d/note.txt\nd/other");
+        expect(helper, player, A, "find / -name ww? -type d", "/var/www");
+        expectContains(helper, player, A, "find nowhere", "No such file or directory");
+        expectContains(helper, player, A, "man sort", "usage: sort");
+        expect(helper, player, A, "man vim", "man: No manual entry for vim");
+        expect(helper, player, A, "; ls", "sh: syntax error near unexpected token ';'");
+        expect(helper, player, A, "ls && ", "sh: syntax error: missing command");
+        expect(helper, player, A, "ls & ls", "sh: syntax error near unexpected token '&'");
+        expect(helper, player, A, "a;a;a;a;a;a;a;a;a", "sh: command line too long");
+        expect(helper, player, A, "echo 'a;b&&c'", "a;b&&c");
+        helper.succeed();
+    }
+
+    private static void completion(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer player = user(helper, "ana");
+        machine(helper, A).setOwner(player);
+        machine(helper, B).setOwner(player);
+        run(helper, player, B, "hostname beta");
+        run(helper, player, A, "mkdir docs; touch data.txt");
+
+        ComputerReply one = ask(helper, player, A, ComputerRequest.Op.COMPLETE, "cat do", "");
+        helper.assertValueEqual(one.title(), "cat docs/", "a folder");
+        helper.assertValueEqual(one.lines(), List.of("cat do"), "no choices");
+        ComputerReply several = ask(helper, player, A, ComputerRequest.Op.COMPLETE, "cat d", "");
+        helper.assertValueEqual(several.lines(), List.of("cat d", "data.txt", "docs/"), "choices");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.COMPLETE, "tracer", "").title(), "traceroute ", "a command");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.COMPLETE, "ls; hostn", "").title(), "ls; hostname ", "after ;");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.COMPLETE, "ssh be", "").title(), "ssh beta ", "a computer");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.COMPLETE, "cat zz", "").title(), "cat zz", "nothing");
+        helper.succeed();
+    }
+
+    private static void transfers(GameTestHelper helper) {
+        helper.setBlock(A, computer());
+        FakePlayer owner = user(helper, "ana");
+        FakePlayer other = user(helper, "luis");
+        machine(helper, A).setOwner(owner);
+        run(helper, owner, A, "mkdir docs; echo one > a; echo two > b");
+        String a = "/home/user/a";
+
+        helper.assertValueEqual(ask(helper, owner, A, ComputerRequest.Op.MOVE, a, "/home/user/b").error(), "File exists", "never over another");
+        helper.assertValueEqual(ask(helper, owner, A, ComputerRequest.Op.COPY, a, a).error(), "", "copy next to itself");
+        expect(helper, owner, A, "cat a-copy", "one");
+        helper.assertValueEqual(ask(helper, owner, A, ComputerRequest.Op.MOVE, a, "/home/user/docs/c").error(), "", "moved");
+        expect(helper, owner, A, "cat docs/c; ls", "one\na-copy\nb\ndocs/\nreadme.txt");
+        helper.assertTrue(!ask(helper, owner, A, ComputerRequest.Op.MOVE, "/home/user/nothing", "/tmp/x").error().isEmpty(), "no source");
+        helper.assertTrue(!ask(helper, owner, A, ComputerRequest.Op.COPY, "/home/user/docs", "/home/user/docs/in").error().isEmpty(),
+                "into itself");
+        helper.assertTrue(!ask(helper, owner, A, ComputerRequest.Op.MOVE, a, "/tmp/" + "n".repeat(60)).error().isEmpty(), "name too long");
+
+        helper.assertValueEqual(ask(helper, other, A, ComputerRequest.Op.MOVE, "/etc/hostname", "/tmp/h").error(),
+                "Permission denied", "visitors cannot move system files");
+        helper.assertValueEqual(ask(helper, other, A, ComputerRequest.Op.COPY, "/home/user/b", "/var/www/x").error(),
+                "Permission denied", "nor write outside home");
+        helper.assertValueEqual(ask(helper, other, A, ComputerRequest.Op.COPY, "/home/user/b", "/tmp/b").error(), "", "but may copy to /tmp");
+        helper.succeed();
+    }
+
+    private static void claiming(GameTestHelper helper) {
+        helper.setBlock(A, computer());
+        FakePlayer first = user(helper, "ana");
+        FakePlayer second = user(helper, "luis");
+        helper.assertTrue(machine(helper, A).owner() == null, "placed by nobody");
+        run(helper, first, A, "pwd");
+        helper.assertValueEqual(machine(helper, A).owner(), first.getUUID(), "the first to use it keeps it");
+        run(helper, second, A, "pwd");
+        helper.assertValueEqual(machine(helper, A).owner(), first.getUUID(), "and nobody takes it");
+        expect(helper, second, A, "hostname mine", "hostname: you must be root to change the host name");
+        helper.succeed();
+    }
+
+    private static ItemStack droppedStack(GameTestHelper helper, ItemLike item) {
+        return helper.getLevel()
+                .getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(POS)).inflate(4)).stream()
+                .map(ItemEntity::getItem)
+                .filter(stack -> stack.is(item.asItem()))
+                .findFirst().map(ItemStack::copy).orElse(ItemStack.EMPTY);
+    }
+
+    private static void creative(GameTestHelper helper) {
+        FakePlayer player = player(helper, GameType.CREATIVE);
+        helper.setBlock(POS, computer());
+        run(helper, player, POS, "echo secret > note");
+        clearDrops(helper);
+        breakBlock(helper, player, POS);
+        ItemStack computer = droppedStack(helper, ModBlocks.COMPUTER.get());
+        helper.assertTrue(computer.has(ModDataComponents.DISK_ID.get()), "a used computer drops in creative");
+        clearDrops(helper);
+        hold(player, computer);
+        placeHeld(helper, player);
+        helper.assertTrue(machine(helper, POS).disk().isFile("/home/user/note"), "with its files");
+
+        // A new one does not litter
+        helper.setBlock(POS, Blocks.AIR);
+        helper.setBlock(POS, computer());
+        clearDrops(helper);
+        breakBlock(helper, player, POS);
+        helper.assertTrue(droppedStack(helper, ModBlocks.COMPUTER.get()).isEmpty(), "nothing for an unused one");
+
+        for (GameType type : new GameType[]{GameType.CREATIVE, GameType.SURVIVAL}) {
+            player = player(helper, type);
+            helper.setBlock(POS, ModBlocks.SERVER_BLOCK.get());
+            ServerBlockEntity server = (ServerBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(POS));
+            UUID disk = UUID.randomUUID();
+            var lease = server.lease(disk, "kept", java.util.Set.of(disk));
+            clearDrops(helper);
+            breakBlock(helper, player, POS);
+            ItemStack item = droppedStack(helper, ModBlocks.SERVER_BLOCK.get());
+            helper.assertTrue(item.has(ModDataComponents.DISK_ID.get()), "the server item remembers, " + type);
+            clearDrops(helper);
+            hold(player, item);
+            placeHeld(helper, player);
+            server = (ServerBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(POS));
+            helper.assertValueEqual(server.leases().get(disk), lease, "same addresses, " + type);
+            helper.setBlock(POS, Blocks.AIR);
+        }
+        clearDrops(helper);
+        helper.succeed();
+    }
+
+    private static void pickBlock(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer player = user(helper, "ana");
+        machine(helper, A).setOwner(player);
+        run(helper, player, A, "echo secret > note");
+        for (BlockPos pos : List.of(A, SERVER)) {
+            var entity = helper.getLevel().getBlockEntity(helper.absolutePos(pos));
+            var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+            // What the creative pick of a block with its data sends to the client
+            entity.saveCustomOnly(output);
+            entity.removeComponentsFromTag(output);
+            helper.assertTrue(output.buildResult().isEmpty(), "nothing of " + pos + ": " + output.buildResult());
+        }
+        helper.succeed();
+    }
+
+    private static void oldShelf(GameTestHelper helper) {
+        var disk = new VirtualFileSystem();
+        UUID id = UUID.randomUUID();
+        DiskShelf shelf = DiskShelf.TYPE.codec().parse(NbtOps.INSTANCE, oldShelfData(id, disk)).getOrThrow();
+        helper.assertTrue(shelf.take(id) != null, "a shelf saved before servers were shelved");
+        helper.assertTrue(shelf.takeServer(id) == null, "with no servers");
+
+        UUID server = UUID.randomUUID();
+        var lease = new ServerBlockEntity.Lease(UUID.randomUUID(), 7, "pc");
+        shelf.putServer(server, List.of(lease));
+        var encoded = DiskShelf.TYPE.codec().encodeStart(NbtOps.INSTANCE, shelf).getOrThrow();
+        DiskShelf decoded = DiskShelf.TYPE.codec().parse(NbtOps.INSTANCE, encoded).getOrThrow();
+        helper.assertValueEqual(decoded.takeServer(server), List.of(lease), "shelved servers are saved");
+        helper.succeed();
+    }
+
+    /** The shelf as the previous version saved it: only the list of disks. */
+    private static CompoundTag oldShelfData(UUID id, VirtualFileSystem disk) {
+        CompoundTag entry = new CompoundTag();
+        entry.put("id", UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, id).getOrThrow());
+        entry.put("disk", VirtualFileSystem.CODEC.encodeStart(NbtOps.INSTANCE, disk).getOrThrow());
+        ListTag list = new ListTag();
+        list.add(entry);
+        CompoundTag tag = new CompoundTag();
+        tag.put("disks", list);
+        return tag;
+    }
+
+    private static void portal(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer player = user(helper, "ana");
+        machine(helper, A).setOwner(player);
+        machine(helper, B).setOwner(player);
+        run(helper, player, A, "hostname alpha");
+        run(helper, player, B, "hostname beta");
+        expect(helper, player, A, "curl http://gateway/", "# Network portal");
+        run(helper, player, B, "echo '# Beta [web] (x)' > /var/www/index.html");
+        expect(helper, player, A, "curl gateway", "# Network portal\n- [Beta  web   x](beta/) - beta");
+        expect(helper, player, A, "curl gateway/other", "404 Not Found");
+        ComputerReply page = ask(helper, player, A, ComputerRequest.Op.PAGE, "http://gateway/", "");
+        helper.assertValueEqual(page.lines(), List.of("- [Beta  web   x](beta/) - beta"), "in the browser");
+        helper.assertValueEqual(page.error(), "", "no error");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.PAGE, "http://gateway/x", "").error(), "not_found", "only the list");
+        helper.setBlock(CABLE, Blocks.AIR);
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.PAGE, "http://gateway/", "").error(), "no_network", "without cable");
+        helper.succeed();
+    }
+
+    private static void bookmarks(GameTestHelper helper) {
+        helper.setBlock(A, computer());
+        FakePlayer player = user(helper, "ana");
+        ComputerReply added = ask(helper, player, A, ComputerRequest.Op.BOOKMARK, "http://beta/", "");
+        helper.assertValueEqual(added.lines(), List.of("http://beta/"), "added");
+        helper.assertTrue(machine(helper, A).disk().isFile(ComputerServer.BOOKMARKS_FILE), "on the disk");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.BOOKMARK, "http://beta/", "").lines(), List.of(), "removed");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.BOOKMARK, "not an address!", "").lines(), List.of(), "invalid");
+        for (int i = 0; i < ComputerServer.MAX_BOOKMARKS; i++) {
+            ask(helper, player, A, ComputerRequest.Op.BOOKMARK, "http://pc" + i + "/", "");
+        }
+        ComputerReply full = ask(helper, player, A, ComputerRequest.Op.BOOKMARK, "http://more/", "");
+        helper.assertValueEqual(full.error(), "No space left on device", "limit");
+        helper.assertValueEqual(full.lines().size(), ComputerServer.MAX_BOOKMARKS, "kept");
+        helper.succeed();
+    }
+
+    private static void chat(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer ana = user(helper, "ana");
+        FakePlayer luis = user(helper, "luis");
+        machine(helper, A).setOwner(ana);
+        machine(helper, B).setOwner(luis);
+        run(helper, ana, A, "hostname alpha");
+        run(helper, luis, B, "hostname beta");
+
+        expect(helper, ana, A, "msg beta hello there", "");
+        helper.assertValueEqual(Chat.history(machine(helper, B)), List.of("alpha|beta|ana|hello there"), "received");
+        helper.assertValueEqual(Chat.history(machine(helper, A)), List.of("alpha|beta|ana|hello there"), "kept by the sender");
+        helper.assertValueEqual(Chat.unread(machine(helper, B)), 1, "unread");
+        helper.assertValueEqual(Chat.unread(machine(helper, A)), 0, "nothing new for the sender");
+        ComputerReply opened = ask(helper, luis, B, ComputerRequest.Op.CHAT_OPEN, "", "");
+        helper.assertValueEqual(opened.lines().size(), 1, "history in the window");
+        helper.assertValueEqual(Chat.unread(machine(helper, B)), 0, "read");
+        helper.assertValueEqual(ask(helper, luis, B, ComputerRequest.Op.CHAT_SEND, "all", "a|b").error(), "", "to everyone");
+        helper.assertValueEqual(Chat.history(machine(helper, A)).getLast(), "beta|all|luis|a|b", "bars in the text");
+
+        expectContains(helper, ana, A, "msg nobody hi", "Name or service not known");
+        expectContains(helper, ana, A, "msg alpha hi", "cannot receive");
+        expectContains(helper, ana, A, "msg gateway hi", "cannot receive");
+        expectContains(helper, ana, A, "msg beta", "usage");
+
+        helper.assertValueEqual(ask(helper, ana, B, ComputerRequest.Op.MESG, "n", "").error(), "Permission denied", "only the owner");
+        helper.assertValueEqual(ask(helper, luis, B, ComputerRequest.Op.MESG, "maybe", "").error(), "Invalid argument", "y or n");
+        expect(helper, luis, B, "mesg n; mesg", "is n");
+        expectContains(helper, ana, A, "msg beta hi", "messages disabled");
+        expectContains(helper, ana, A, "msg all hi", "nobody is listening");
+        expect(helper, luis, B, "mesg y", "");
+
+        helper.setBlock(CABLE_2, Blocks.AIR);
+        expectContains(helper, ana, A, "msg beta hi", "Host is down");
+        expectContains(helper, luis, B, "msg alpha hi", "Network is unreachable");
+        helper.assertValueEqual(Chat.history(machine(helper, B)).size(), 2, "nothing arrives without cable");
+        helper.succeed();
+    }
+
+    private static void chatLimits(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer player = user(helper, "eva");
+        machine(helper, A).setOwner(player);
+        machine(helper, B).setOwner(player);
+        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.CHAT_SEND, "all", "x".repeat(Chat.MAX_TEXT + 1))
+                .error().equals("message too long"), "long message");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.CHAT_SEND, "all", "  ").error(), "empty message", "empty");
+        for (int i = 0; i < Chat.MAX_PER_WINDOW; i++) {
+            helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.CHAT_SEND, "all", "n" + i).error(), "", "message " + i);
+        }
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.CHAT_SEND, "all", "more").error(),
+                "too many messages, wait a moment", "rate limit");
+        helper.runAfterDelay(Chat.WINDOW_TICKS + 1, () -> {
+            helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.CHAT_SEND, "all", "later").error(), "", "later");
+            FakePlayer[] others = new FakePlayer[8];
+            for (int i = 0; i < others.length; i++) {
+                others[i] = user(helper, "p" + i);
+                for (int j = 0; j < Chat.MAX_PER_WINDOW; j++) {
+                    ask(helper, others[i], A, ComputerRequest.Op.CHAT_SEND, "all", i + " " + j);
+                }
+            }
+            helper.assertValueEqual(Chat.history(machine(helper, B)).size(), Chat.MAX_MESSAGES, "bounded history");
+            helper.assertValueEqual(Chat.unread(machine(helper, B)), Chat.MAX_MESSAGES, "bounded count");
+            helper.succeed();
+        });
+    }
+
+    private static void traffic(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer player = user(helper, "ana");
+        machine(helper, A).setOwner(player);
+        machine(helper, B).setOwner(player);
+        run(helper, player, B, "hostname beta");
+        var level = helper.getLevel();
+        List<BlockPos> path = NetworkGraph.path(level, helper.absolutePos(A), helper.absolutePos(B));
+        helper.assertValueEqual(path, List.of(helper.absolutePos(A), helper.absolutePos(CABLE), helper.absolutePos(CABLE_2),
+                helper.absolutePos(B)), "the way");
+        expectContains(helper, player, A, "traceroute beta", "2 cable segments");
+        expectContains(helper, player, A, "traceroute gateway", "1 cable segment");
+        expectContains(helper, player, A, "traceroute localhost", "0 cable segments");
+        expectContains(helper, player, A, "traceroute nobody", "Name or service not known");
+        helper.runAfterDelay(Traffic.COOLDOWN + 1, () -> {
+            helper.assertTrue(Traffic.show(level, path), "shown");
+            helper.assertTrue(!Traffic.show(level, path), "not again at once");
+            helper.assertTrue(!Traffic.show(level, List.of(path.getFirst())), "nothing to show");
+            helper.setBlock(CABLE, Blocks.AIR);
+            helper.assertTrue(NetworkGraph.path(level, helper.absolutePos(A), helper.absolutePos(B)).isEmpty(), "cut");
+            expectContains(helper, player, A, "traceroute beta", "Network is unreachable");
+            helper.succeed();
+        });
+    }
+
+    private static void names(GameTestHelper helper) {
+        wire(helper);
+        FakePlayer player = user(helper, "ana");
+        machine(helper, A).setOwner(player);
+        machine(helper, B).setOwner(player);
+        run(helper, player, A, "hostname same");
+        expect(helper, player, B, "hostname same", "hostname: 'same' is already in use on this network");
+        expectContains(helper, player, B, "hostname Bad_Name", "invalid host name");
+        expectContains(helper, player, B, "hostname gateway", "invalid host name");
+        // Writing the file by hand cannot make two machines answer to one name
+        run(helper, player, B, "echo same > /etc/hostname");
+        List<String> names = ask(helper, player, A, ComputerRequest.Op.NETWORK, "", "").lines().stream()
+                .map(line -> line.split("\t")[1]).sorted().toList();
+        helper.assertValueEqual(names, List.of("gateway", "same", "same-2"), "different names");
+
+        // A computer that is off keeps its name
+        run(helper, player, B, "hostname other");
+        run(helper, player, A, "pwd");
+        helper.setBlock(CABLE_2, Blocks.AIR);
+        expect(helper, player, A, "hostname other", "hostname: 'other' is already in use on this network");
+        helper.succeed();
     }
 
     private static void saturation(GameTestHelper helper) {

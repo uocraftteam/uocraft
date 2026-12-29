@@ -1,6 +1,7 @@
 package com.github.uocraftteam.uocraft.computer;
 
 import com.github.uocraftteam.uocraft.block.custom.ComputerBlockEntity;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +47,8 @@ public final class Shell {
     private final Lan lan;
     private final List<String> terminal = new ArrayList<>();
     private boolean clear;
+    /** Whether the command being run has failed, for "&&" and "||". */
+    private boolean failed;
 
     private Shell(ServerPlayer player, Session session, Lan lan) {
         this.player = player;
@@ -86,25 +89,37 @@ public final class Shell {
 
     private void run(String line) {
         if (line.length() > MAX_LINE) {
-            terminal.add("sh: line too long");
+            fail("sh: line too long");
             return;
         }
-        boolean leaving = line.strip().equals("exit");
-        if (!leaving && !checkHops()) {
-            return;
-        }
-        List<CommandLine.Stage> stages;
+        List<CommandLine.Command> commands;
         try {
-            stages = CommandLine.parse(VirtualFileSystem.clean(line).replace('\n', ' '));
+            commands = CommandLine.parse(VirtualFileSystem.clean(line).replace('\n', ' '));
         } catch (CommandLine.SyntaxError e) {
-            terminal.add("sh: " + e.getMessage());
+            fail("sh: " + e.getMessage());
             return;
         }
+        for (CommandLine.Command command : commands) {
+            if (command.joiner().equals("&&") && failed || command.joiner().equals("||") && !failed) {
+                continue;
+            }
+            boolean leaving = command.stages().getFirst().words().getFirst().equals("exit");
+            if (!leaving && !checkHops()) {
+                return;
+            }
+            pipeline(command.stages());
+        }
+        if (session.stack.size() > 1) {
+            lan.byDisk(session.current().disk).ifPresent(host -> lan.traffic(lan.local(), host));
+        }
+    }
 
+    private void pipeline(List<CommandLine.Stage> stages) {
         String input = null;
         for (int i = 0; i < stages.size(); i++) {
             CommandLine.Stage stage = stages.get(i);
             StringBuilder out = new StringBuilder();
+            failed = false;
             execute(stage.words(), input, out);
             if (out.length() > MAX_PIPE_CHARS) {
                 out.setLength(MAX_PIPE_CHARS);
@@ -114,10 +129,17 @@ public final class Shell {
                 input = "";
             } else {
                 input = out.toString();
-                if (i == stages.size() - 1) {
+                if (i == stages.size() - 1 && terminal.size() <= MAX_OUTPUT_LINES) {
                     input.lines().forEach(terminal::add);
                 }
             }
+        }
+    }
+
+    private void fail(String message) {
+        failed = true;
+        if (terminal.size() <= MAX_OUTPUT_LINES) {
+            terminal.add(message);
         }
     }
 
@@ -128,7 +150,7 @@ public final class Shell {
             boolean reachable = lan.online() && lan.byDisk(hop.disk)
                     .filter(host -> host.computer().allowsSsh(player)).isPresent();
             if (!reachable) {
-                terminal.add("Connection to " + hop.name + " closed by remote host.");
+                fail("Connection to " + hop.name + " closed by remote host.");
                 while (session.stack.size() > i) {
                     session.stack.removeLast();
                 }
@@ -140,7 +162,10 @@ public final class Shell {
 
     /** The computer where the commands run. */
     private Target current() {
-        if (session.stack.size() == 1) {
+        if (session.stack.size() == 1 || lan.byDisk(session.current().disk).isEmpty()) {
+            if (session.stack.size() > 1) {
+                session.stack.subList(1, session.stack.size()).clear();
+            }
             return target(lan.local(), true);
         }
         return target(lan.byDisk(session.current().disk).orElseThrow().computer(), false);
@@ -158,7 +183,7 @@ public final class Shell {
         try {
             write(current(), path(stage.redirect()), text, stage.append());
         } catch (FsException e) {
-            terminal.add("sh: " + stage.redirect() + ": " + e.getMessage());
+            fail("sh: " + stage.redirect() + ": " + e.getMessage());
         }
     }
 
@@ -193,7 +218,10 @@ public final class Shell {
                 case "grep" -> grep(args, input, out);
                 case "wc" -> wc(args, input, out);
                 case "head" -> head(args, input, out);
-                case "clear" -> clear = true;
+                case "clear" -> {
+                    terminal.clear();
+                    clear = true;
+                }
                 case "whoami" -> line(out, player.getGameProfile().name());
                 case "hostname" -> hostname(args, out);
                 case "ip" -> ip(out);
@@ -205,10 +233,19 @@ public final class Shell {
                 case "scp" -> scp(args);
                 case "curl" -> curl(args, out);
                 case "sshd" -> sshd(args, out);
-                default -> terminal.add(command + ": command not found");
+                case "man" -> man(args, out);
+                case "sort" -> TextCommands.sort(args, source(TextCommands.files(args), input), out);
+                case "uniq" -> TextCommands.uniq(args, source(TextCommands.files(args), input), out);
+                case "cut" -> cut(args, input, out);
+                case "tr" -> tr(args, input, out);
+                case "find" -> find(args, out);
+                case "msg" -> msg(args);
+                case "mesg" -> mesg(args, out);
+                case "traceroute" -> traceroute(args, out);
+                default -> fail(command + ": command not found");
             }
-        } catch (Failure e) {
-            terminal.add(command + ": " + e.getMessage());
+        } catch (Failure | TextCommands.Invalid e) {
+            fail(command + ": " + e.getMessage());
         }
     }
 
@@ -217,11 +254,126 @@ public final class Shell {
     }
 
     private static void help(StringBuilder out) {
-        line(out, "Files:   ls [-l] [-a]  cd  pwd  cat  echo  mkdir [-p]  touch  rm [-r]  cp [-r]  mv");
-        line(out, "Text:    grep [-i] [-v] [-n]  wc [-l] [-w] [-c]  head [-n N]   and  |  >  >>");
-        line(out, "System:  help  clear  whoami  hostname [name]");
-        line(out, "Network: ip  ping  arp  nmap [host]  curl http://host/  scp [host:]file [host:]file");
-        line(out, "Remote:  ssh host  exit  sshd [status|on|off|allow player|deny player]");
+        line(out, "Files:   ls  cd  pwd  cat  mkdir  touch  rm  cp  mv  find");
+        line(out, "Text:    echo  grep  wc  head  sort  uniq  cut  tr   and  |  >  >>");
+        line(out, "System:  help  man  clear  whoami  hostname   and  ;  &&  ||");
+        line(out, "Network: ip  ping  arp  nmap  traceroute  curl  scp  msg  mesg");
+        line(out, "Remote:  ssh  exit  sshd");
+        line(out, "Type 'man command' for details. Tab completes names.");
+    }
+
+    private void man(List<String> args, StringBuilder out) throws Failure {
+        if (args.size() != 1) {
+            throw new Failure("What manual page do you want?");
+        }
+        List<String> page = Manual.page(args.getFirst());
+        if (page == null) {
+            throw new Failure("No manual entry for " + args.getFirst());
+        }
+        page.forEach(text -> line(out, text));
+    }
+
+    private void cut(List<String> args, @Nullable String input, StringBuilder out) throws Failure, TextCommands.Invalid {
+        TextCommands.Cut cut = TextCommands.parseCut(args);
+        cut.apply(source(cut.files(), input), out);
+    }
+
+    private void tr(List<String> args, @Nullable String input, StringBuilder out) throws Failure, TextCommands.Invalid {
+        if (input == null) {
+            throw new Failure("reads from a pipe: cat file | tr a-z A-Z");
+        }
+        TextCommands.tr(args, input, out);
+    }
+
+    private void find(List<String> args, StringBuilder out) throws Failure {
+        String start = ".";
+        String name = null;
+        String type = "";
+        for (int i = 0; i < args.size(); i++) {
+            String arg = args.get(i);
+            boolean valueFollows = i + 1 < args.size();
+            if (arg.equals("-name") && valueFollows) {
+                name = args.get(++i);
+            } else if (arg.equals("-type") && valueFollows) {
+                type = args.get(++i);
+            } else if (!arg.startsWith("-") && i == 0) {
+                start = arg;
+            } else {
+                throw new Failure("usage: find [dir] [-name pattern] [-type f|d]");
+            }
+        }
+        if (!type.isEmpty() && !type.equals("f") && !type.equals("d")) {
+            throw new Failure("usage: find [dir] [-name pattern] [-type f|d]");
+        }
+        VirtualFileSystem disk = current().disk();
+        String path = path(start);
+        if (!disk.exists(path)) {
+            throw new Failure(start + ": No such file or directory");
+        }
+        walk(disk, path, start, name, type, out);
+    }
+
+    /** Bounded by the number of files and the depth that a disk allows. */
+    private static void walk(VirtualFileSystem disk, String path, String shown, @Nullable String name, String type,
+                             StringBuilder out) {
+        boolean directory = disk.isDirectory(path);
+        if ((type.isEmpty() || type.equals("d") == directory)
+                && (name == null || TextCommands.matches(name, VirtualFileSystem.name(path)))) {
+            line(out, shown);
+        }
+        if (directory) {
+            try {
+                for (String child : disk.list(path)) {
+                    walk(disk, VirtualFileSystem.normalize(path, child), shown.endsWith("/") ? shown + child : shown + "/" + child,
+                            name, type, out);
+                }
+            } catch (FsException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    private void msg(List<String> args) throws Failure {
+        if (args.size() < 2) {
+            throw new Failure("usage: msg host|all text");
+        }
+        String error = Chat.send(player, lan, current().computer(), args.getFirst(), String.join(" ", args.subList(1, args.size())));
+        if (error != null) {
+            throw new Failure(error);
+        }
+    }
+
+    private void mesg(List<String> args, StringBuilder out) throws Failure {
+        Target target = current();
+        if (args.isEmpty()) {
+            line(out, "is " + (Chat.accepts(target.computer()) ? "y" : "n"));
+            return;
+        }
+        if (args.size() != 1 || !args.getFirst().equals("y") && !args.getFirst().equals("n")) {
+            throw new Failure("usage: mesg [y|n]");
+        }
+        try {
+            write(target, Chat.SETTING_FILE, args.getFirst() + "\n", false);
+        } catch (FsException e) {
+            throw new Failure(e.getMessage());
+        }
+    }
+
+    private void traceroute(List<String> args, StringBuilder out) throws Failure {
+        if (args.size() != 1) {
+            throw new Failure("usage: traceroute host");
+        }
+        Lan.Host host = reach(args.getFirst());
+        String ip = isSelfName(args.getFirst()) ? "127.0.0.1" : host.ip();
+        List<BlockPos> path = traffic(host);
+        int cables = lan.cables(path);
+        line(out, "traceroute to " + args.getFirst() + " (" + ip + ")");
+        line(out, " 1  " + host.name() + " (" + ip + ")  " + cables + " cable segment" + (cables == 1 ? "" : "s"));
+    }
+
+    /** Lights up the way from the computer where the command runs to another machine, and returns it. */
+    private List<BlockPos> traffic(Lan.Host to) {
+        return lan.traffic(current().computer(), to);
     }
 
     /** Splits the options from the rest, failing on the ones the command does not have. */
@@ -269,7 +421,7 @@ public final class Shell {
         for (String typed : paths) {
             String path = path(typed);
             if (!disk.exists(path)) {
-                terminal.add("ls: cannot access '" + typed + "': No such file or directory");
+                fail("ls: cannot access '" + typed + "': No such file or directory");
                 continue;
             }
             if (!disk.isDirectory(path)) {
@@ -326,7 +478,7 @@ public final class Shell {
                     out.append(readFile(typed));
                 }
             } catch (Failure e) {
-                terminal.add("cat: " + e.getMessage());
+                fail("cat: " + e.getMessage());
             }
         }
     }
@@ -355,7 +507,7 @@ public final class Shell {
                     target.computer().diskChanged();
                 }
             } catch (FsException e) {
-                terminal.add("mkdir: cannot create directory '" + typed + "': " + e.getMessage());
+                fail("mkdir: cannot create directory '" + typed + "': " + e.getMessage());
             }
         }
     }
@@ -372,7 +524,7 @@ public final class Shell {
                     write(target, path, "", false);
                 }
             } catch (FsException e) {
-                terminal.add("touch: cannot touch '" + typed + "': " + e.getMessage());
+                fail("touch: cannot touch '" + typed + "': " + e.getMessage());
             }
         }
     }
@@ -398,7 +550,7 @@ public final class Shell {
                 target.disk().remove(path, recursive);
                 target.computer().diskChanged();
             } catch (FsException e) {
-                terminal.add("rm: cannot remove '" + typed + "': " + e.getMessage());
+                fail("rm: cannot remove '" + typed + "': " + e.getMessage());
             }
         }
     }
@@ -460,12 +612,14 @@ public final class Shell {
         boolean ignoreCase = flags.indexOf("i") >= 0;
         String pattern = ignoreCase ? rest.getFirst().toLowerCase(Locale.ROOT) : rest.getFirst();
         List<String> lines = source(rest.subList(1, rest.size()), input).lines().toList();
+        int before = out.length();
         for (int i = 0; i < lines.size(); i++) {
             String text = ignoreCase ? lines.get(i).toLowerCase(Locale.ROOT) : lines.get(i);
             if (text.contains(pattern) != (flags.indexOf("v") >= 0)) {
                 line(out, (flags.indexOf("n") >= 0 ? (i + 1) + ":" : "") + lines.get(i));
             }
         }
+        failed |= out.length() == before;
     }
 
     private void wc(List<String> args, @Nullable String input, StringBuilder out) throws Failure {
@@ -473,7 +627,7 @@ public final class Shell {
         List<String> files = options(args, "lwc", flags);
         String text = source(files, input);
         long lines = text.chars().filter(c -> c == '\n').count();
-        long words = Arrays.stream(text.split("\\s+")).filter(word -> !word.isEmpty()).count();
+        long words = TextCommands.words(text);
         List<Long> counts = new ArrayList<>();
         if (flags.isEmpty() || flags.indexOf("l") >= 0) {
             counts.add(lines);
@@ -495,7 +649,7 @@ public final class Shell {
             String option = files.removeFirst();
             String number = option.equals("-n") ? files.isEmpty() ? "" : files.removeFirst()
                     : option.substring(option.startsWith("-n") ? 2 : 1);
-            if (!number.matches("\\d{1,6}")) {
+            if (!TextCommands.isNumber(number)) {
                 throw new Failure("invalid number of lines: '" + number + "'");
             }
             count = Integer.parseInt(number);
@@ -516,7 +670,7 @@ public final class Shell {
         if (!target.admin()) {
             throw new Failure("you must be root to change the host name");
         }
-        if (lan.hosts().stream().anyMatch(host -> host.name().equals(name) && host.computer() != target.computer() && host.up())) {
+        if (lan.hosts().stream().anyMatch(host -> host.name().equals(name) && host.computer() != target.computer())) {
             throw new Failure("'" + name + "' is already in use on this network");
         }
         try {
@@ -572,6 +726,7 @@ public final class Shell {
         }
         Lan.Host host = reach(args.getFirst());
         String ip = isSelfName(args.getFirst()) ? "127.0.0.1" : host.ip();
+        traffic(host);
         line(out, "PING " + args.getFirst() + " (" + ip + ") 56 data bytes");
         for (int i = 1; i <= 3; i++) {
             line(out, "64 bytes from " + ip + ": icmp_seq=" + i + " ttl=64 time=0." + i + " ms");
@@ -638,6 +793,7 @@ public final class Shell {
         String name = withoutUser(args.getFirst());
         requireNetwork();
         Target target = login(name);
+        lan.byDisk(target.computer().diskId()).ifPresent(this::traffic);
         var space = new Session.Shellspace(target.computer().diskId(), target.computer().hostname());
         session.stack.add(space);
         terminal.add("Connected to " + space.name + ". Type 'exit' to close.");
@@ -645,7 +801,7 @@ public final class Shell {
 
     private void exit() {
         if (session.stack.size() == 1) {
-            terminal.add("exit: not in a remote session");
+            fail("exit: not in a remote session");
             return;
         }
         terminal.add("Connection to " + session.stack.removeLast().name + " closed.");
@@ -685,6 +841,9 @@ public final class Shell {
         } catch (FsException e) {
             throw new Failure(args.get(1) + ": " + e.getMessage());
         }
+        for (Endpoint end : List.of(from, to)) {
+            lan.byDisk(end.target().computer().diskId()).ifPresent(this::traffic);
+        }
         terminal.add(VirtualFileSystem.name(from.path()) + "    100%  " + content.length() + " bytes");
     }
 
@@ -701,6 +860,16 @@ public final class Shell {
             host = reach(address.host());
         } catch (Failure e) {
             throw new Failure("(7) " + e.getMessage());
+        }
+        traffic(host);
+        if (host.isGateway()) {
+            if (!address.path().equals("/")) {
+                line(out, "404 Not Found");
+                return;
+            }
+            line(out, "# Network portal");
+            Portal.links(lan).forEach(text -> line(out, text));
+            return;
         }
         ComputerBlockEntity computer = host.computer();
         if (computer == null || !hasWeb(computer)) {
@@ -752,7 +921,7 @@ public final class Shell {
                 return;
             }
             String name = args.get(1);
-            if (!name.matches("[A-Za-z0-9_-]{1,32}")) {
+            if (!TextCommands.isPlayerName(name)) {
                 throw new Failure("invalid player name");
             }
             List<String> names = new ArrayList<>();

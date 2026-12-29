@@ -20,14 +20,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** The server side of the operating system. Nothing the client sends is trusted. */
 @EventBusSubscriber(modid = Uocraft.MODID)
 public final class ComputerServer {
     /** Requests of one player attended in a tick; the rest are dropped. */
-    public static final int MAX_REQUESTS_PER_TICK = 8;
+    public static final int MAX_REQUESTS_PER_TICK = 16;
     /** Extra reach over the normal one, so that walking a step does not close the screen. */
     public static final double REACH_BUFFER = 4.0;
+    public static final int MAX_BOOKMARKS = 20;
+    public static final String BOOKMARKS_FILE = VirtualFileSystem.HOME + "/.bookmarks";
 
     private static final class PlayerState {
         private Session session;
@@ -96,7 +99,25 @@ public final class ComputerServer {
         if (!(state.getBlock() instanceof ComputerBlock) || !ComputerBlock.isComplete(state)) {
             return null;
         }
-        return level.getBlockEntity(pos) instanceof ComputerBlockEntity computer ? computer : null;
+        if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) {
+            return null;
+        }
+        if (computer.owner() == null) {
+            computer.setOwner(player); // Placed by a command or by the world: whoever uses it first keeps it
+        }
+        return computer;
+    }
+
+    /** Tells whoever has a computer open that a message has arrived to it. */
+    static void notifyViewers(ComputerBlockEntity computer, String from, String text) {
+        ServerLevel level = (ServerLevel) computer.getLevel();
+        PLAYERS.forEach((id, state) -> {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player != null && player.level() == level && state.session.pos().equals(computer.getBlockPos())
+                    && usable(player, computer.getBlockPos()) != null) {
+                PacketDistributor.sendToPlayer(player, reply(computer, ComputerReply.Kind.NOTIFY, from, List.of(text), ""));
+            }
+        });
     }
 
     public static void open(ServerPlayer player, BlockPos pos) {
@@ -105,7 +126,7 @@ public final class ComputerServer {
             Session session = new Session(pos);
             state(player, pos).session = session;
             PacketDistributor.sendToPlayer(player, reply(computer, ComputerReply.Kind.OPEN,
-                    Shell.prompt(player, session, computer), List.of(), ""));
+                    Shell.prompt(player, session, computer), List.of(String.valueOf(Chat.unread(computer))), ""));
         }
     }
 
@@ -131,6 +152,20 @@ public final class ComputerServer {
             case WRITE, MAKE_DIRECTORY, CREATE_FILE, DELETE -> change(player, computer, request);
             case PAGE -> page(player, computer, argument);
             case NETWORK -> network(player, computer);
+            case COMPLETE -> complete(player, computer, argument);
+            case MOVE, COPY -> transfer(player, computer, request);
+            case BOOKMARKS -> bookmarks(computer, "");
+            case BOOKMARK -> bookmark(computer, argument);
+            case CHAT_OPEN -> {
+                Chat.markRead(computer);
+                yield chat(computer, "");
+            }
+            case CHAT_SEND -> {
+                String error = Chat.send(player, Lan.from((ServerLevel) player.level(), computer), computer, argument,
+                        request.data());
+                yield chat(computer, error == null ? "" : error);
+            }
+            case MESG -> mesg(player, computer, argument);
         };
     }
 
@@ -214,12 +249,21 @@ public final class ComputerServer {
                 error = "unknown_host";
             } else if (!host.get().up()) {
                 error = "host_down";
-            } else if ((target = host.get().computer()) == null) {
+            } else if ((target = host.get().computer()) == null && !host.get().isGateway()) {
                 error = "refused";
             }
         }
+        boolean portal = lan.online() && (address.host().equals(Lan.GATEWAY_NAME) || address.host().equals(Lan.GATEWAY_IP));
         List<String> lines = List.of();
+        if (portal) {
+            error = address.path().equals("/") ? "" : "not_found";
+            lines = error.isEmpty() ? Portal.links(lan) : lines;
+            lan.find(Lan.GATEWAY_NAME).ifPresent(host -> lan.traffic(computer, host));
+        }
         if (target != null) {
+            ComputerBlockEntity shown = target;
+            lan.hosts().stream().filter(host -> host.computer() == shown).findFirst()
+                    .ifPresent(host -> lan.traffic(computer, host));
             if (!Shell.hasWeb(target)) {
                 error = "refused";
             } else {
@@ -231,6 +275,105 @@ public final class ComputerServer {
             }
         }
         return reply(computer, ComputerReply.Kind.PAGE, address.toString(), lines, error);
+    }
+
+    private static ComputerReply complete(ServerPlayer player, ComputerBlockEntity computer, String text) {
+        Session session = state(player, computer.getBlockPos()).session;
+        Completion.Result result = Completion.complete(session, Lan.from((ServerLevel) player.level(), computer), computer, text);
+        List<String> lines = new ArrayList<>();
+        lines.add(text);
+        lines.addAll(result.choices());
+        return reply(computer, ComputerReply.Kind.COMPLETION, result.text(), lines, "");
+    }
+
+    /** Renames, moves or copies a file, never over an existing one. */
+    private static ComputerReply transfer(ServerPlayer player, ComputerBlockEntity computer, ComputerRequest request) {
+        String from = VirtualFileSystem.normalize("/", request.argument());
+        String to = VirtualFileSystem.normalize("/", request.data());
+        boolean move = request.op() == ComputerRequest.Op.MOVE;
+        VirtualFileSystem disk = computer.disk();
+        boolean admin = Shell.isAdmin(player, computer, true);
+        String error = "";
+        try {
+            if (!admin && !(Shell.userCanWrite(to) && (!move || Shell.userCanWrite(from)))) {
+                throw new FsException("Permission denied");
+            }
+            if (!move && from.equals(to)) {
+                String copy = to + "-copy";
+                for (int i = 2; disk.exists(copy); i++) {
+                    copy = to + "-copy" + i;
+                }
+                to = copy;
+            }
+            if (disk.exists(to)) {
+                throw new FsException("File exists");
+            }
+            if (move) {
+                disk.move(from, to);
+            } else {
+                disk.copy(from, to);
+            }
+            computer.diskChanged();
+        } catch (FsException e) {
+            error = e.getMessage();
+        }
+        return listing(computer, VirtualFileSystem.parent(to), error);
+    }
+
+    private static List<String> savedBookmarks(ComputerBlockEntity computer) {
+        try {
+            return computer.disk().read(BOOKMARKS_FILE).lines()
+                    .filter(line -> WebAddress.parse(line) != null).limit(MAX_BOOKMARKS).toList();
+        } catch (FsException e) {
+            return List.of();
+        }
+    }
+
+    private static ComputerReply bookmarks(ComputerBlockEntity computer, String error) {
+        return reply(computer, ComputerReply.Kind.BOOKMARKS, "", savedBookmarks(computer), error);
+    }
+
+    private static ComputerReply bookmark(ComputerBlockEntity computer, String url) {
+        WebAddress address = WebAddress.parse(url);
+        String error = "";
+        if (address != null) {
+            List<String> saved = new ArrayList<>(savedBookmarks(computer));
+            if (!saved.remove(address.toString())) {
+                if (saved.size() >= MAX_BOOKMARKS) {
+                    return bookmarks(computer, "No space left on device");
+                }
+                saved.add(address.toString());
+            }
+            try {
+                computer.disk().mkdir(VirtualFileSystem.HOME, true);
+                computer.disk().write(BOOKMARKS_FILE, saved.stream().map(line -> line + "\n").collect(Collectors.joining()), false);
+                computer.diskChanged();
+            } catch (FsException e) {
+                error = e.getMessage();
+            }
+        }
+        return bookmarks(computer, error);
+    }
+
+    private static ComputerReply chat(ComputerBlockEntity computer, String error) {
+        return reply(computer, ComputerReply.Kind.CHAT, Chat.accepts(computer) ? "y" : "n", Chat.history(computer), error);
+    }
+
+    private static ComputerReply mesg(ServerPlayer player, ComputerBlockEntity computer, String value) {
+        if (!value.equals("y") && !value.equals("n")) {
+            return chat(computer, "Invalid argument");
+        }
+        if (!Shell.isAdmin(player, computer, true)) {
+            return chat(computer, "Permission denied");
+        }
+        try {
+            computer.disk().mkdir(VirtualFileSystem.parent(Chat.SETTING_FILE), true);
+            computer.disk().write(Chat.SETTING_FILE, value + "\n", false);
+            computer.diskChanged();
+        } catch (FsException e) {
+            return chat(computer, e.getMessage());
+        }
+        return chat(computer, "");
     }
 
     private static ComputerReply network(ServerPlayer player, ComputerBlockEntity computer) {

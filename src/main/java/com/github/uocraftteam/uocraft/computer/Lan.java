@@ -1,6 +1,7 @@
 package com.github.uocraftteam.uocraft.computer;
 
 import com.github.uocraftteam.uocraft.block.custom.ComputerBlockEntity;
+import com.github.uocraftteam.uocraft.block.custom.NetworkCableBlock;
 import com.github.uocraftteam.uocraft.block.custom.ServerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -39,6 +40,8 @@ public final class Lan {
     }
 
     private final ComputerBlockEntity local;
+    private @Nullable ServerLevel level;
+    private @Nullable BlockPos server;
     private final List<Host> hosts = new ArrayList<>();
 
     private Lan(ComputerBlockEntity local) {
@@ -53,6 +56,8 @@ public final class Lan {
         if (!graph.online() || !(level.getBlockEntity(graph.servers().getFirst()) instanceof ServerBlockEntity server)) {
             return lan;
         }
+        lan.level = level;
+        lan.server = server.getBlockPos();
 
         List<ComputerBlockEntity> computers = new ArrayList<>();
         Set<UUID> present = new HashSet<>();
@@ -81,7 +86,38 @@ public final class Lan {
         });
         // Computers that are up go first, so that they win if a name is repeated
         lan.hosts.sort(Comparator.comparing((Host host) -> !host.up()).thenComparingInt(Host::address));
+        lan.makeNamesUnique();
         return lan;
+    }
+
+    /** Two disks can be named the same by writing /etc/hostname: the later ones get a number. */
+    private void makeNamesUnique() {
+        Set<String> taken = new HashSet<>();
+        for (int i = 0; i < hosts.size(); i++) {
+            Host host = hosts.get(i);
+            String name = host.name();
+            for (int copy = 2; !taken.add(name); copy++) {
+                name = host.name() + "-" + copy;
+            }
+            hosts.set(i, new Host(name, host.address(), host.computer()));
+        }
+    }
+
+    /** Shows the traffic between a computer and another machine on the cables, and returns the blocks it goes through. */
+    public List<BlockPos> traffic(ComputerBlockEntity from, Host to) {
+        BlockPos end = to.computer() != null ? to.computer().getBlockPos() : to.isGateway() ? server : null;
+        if (level == null || end == null || end.equals(from.getBlockPos())) {
+            return List.of();
+        }
+        List<BlockPos> path = NetworkGraph.path(level, from.getBlockPos(), end);
+        Traffic.show(level, path);
+        return path;
+    }
+
+    /** How many blocks of a path are cables. */
+    public int cables(List<BlockPos> path) {
+        return level == null ? 0 : (int) path.stream()
+                .filter(pos -> level.getBlockState(pos).getBlock() instanceof NetworkCableBlock).count();
     }
 
     public List<Host> hosts() {

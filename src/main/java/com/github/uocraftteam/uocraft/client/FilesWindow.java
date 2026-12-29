@@ -5,6 +5,8 @@ import com.github.uocraftteam.uocraft.computer.ComputerRequest;
 import com.github.uocraftteam.uocraft.computer.VirtualFileSystem;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
+import com.mojang.blaze3d.platform.InputConstants;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,19 +16,33 @@ final class FilesWindow extends OsWindow {
     private record Entry(boolean directory, String name, String size) {
     }
 
+    private static final String[] ACTIONS = {"up", "new_file", "new_folder", "rename", "copy", "cut", "paste", "delete"};
+
     private final List<Entry> entries = new ArrayList<>();
-    private final TextField newName = new TextField(VirtualFileSystem.MAX_NAME_LENGTH);
+    private final TextField name = new TextField(VirtualFileSystem.MAX_NAME_LENGTH);
     private String directory = VirtualFileSystem.HOME;
     private String error = "";
     private String selected = "";
-    /** While a name is being written: what will be created with it. */
-    private ComputerRequest.Op creating;
-    private boolean confirmingDelete;
+    /** While a name is being written: what is done with it. */
+    private ComputerRequest.@Nullable Op naming;
+    /** The file copied or cut. */
+    private String clipped = "";
+    private boolean moving;
     private int scrolled;
 
     FilesWindow(OsScreen os) {
-        super(os, Icon.FILES, "files", 220, 140);
+        super(os, Program.FILES);
         send(ComputerRequest.Op.LIST, directory, "");
+    }
+
+    @Override
+    Object save() {
+        return directory;
+    }
+
+    @Override
+    void restore(Object state) {
+        go((String) state);
     }
 
     private void go(String path) {
@@ -38,6 +54,9 @@ final class FilesWindow extends OsWindow {
 
     @Override
     void receive(ComputerReply reply) {
+        if (reply.kind() == ComputerReply.Kind.SAVED) {
+            send(ComputerRequest.Op.LIST, directory, ""); // The editor may have created a file here
+        }
         if (reply.kind() != ComputerReply.Kind.LISTING) {
             return;
         }
@@ -53,32 +72,31 @@ final class FilesWindow extends OsWindow {
 
     private Area button(Area content, int index) {
         int width = (content.width() - 4) / 4;
-        return new Area(content.x() + 2 + index * width, content.y() + 2, width - 2, Theme.BUTTON);
+        return new Area(content.x() + 2 + index % 4 * width, content.y() + 2 + index / 4 * 14, width - 2, Theme.BUTTON);
     }
 
     private Area list(Area content) {
-        return new Area(content.x(), content.y() + 28, content.width(), content.height() - 39);
+        return new Area(content.x(), content.y() + 42, content.width(), content.height() - 53);
     }
 
     @Override
     void drawContent(GuiGraphicsExtractor graphics, Area content, int mouseX, int mouseY, boolean focused) {
-        if (creating == null) {
-            String[] labels = {translate("up"), translate("new_file"), translate("new_folder"),
-                    translate(confirmingDelete ? "confirm" : "delete")};
-            for (int i = 0; i < labels.length; i++) {
-                Area area = button(content, i);
-                Theme.button(graphics, font, area, labels[i], area.contains(mouseX, mouseY));
+        if (naming == null) {
+            for (int i = 0; i < ACTIONS.length; i++) {
+                Theme.button(graphics, font, button(content, i), translate(ACTIONS[i]), mouseX, mouseY);
             }
         } else {
             graphics.fill(content.x() + 2, content.y() + 2, content.right() - 2, content.y() + 14, Theme.PANEL);
-            newName.draw(graphics, font, translate("name") + " ", content.x() + 4, content.y() + 4, content.width() - 8, focused);
+            name.draw(graphics, font, translate("name") + " ", content.x() + 4, content.y() + 4, content.width() - 8, focused);
+            Theme.label(graphics, font, translate("name_hint"), content.x() + 4, content.y() + 17, content.width() - 8,
+                    Theme.MUTED, mouseX, mouseY);
         }
-        Theme.text(graphics, font, Theme.fit(font, directory, content.width() - 8), content.x() + 4, content.y() + 17, Theme.ACCENT);
+        Theme.label(graphics, font, directory, content.x() + 4, content.y() + 31, content.width() - 8, Theme.ACCENT, mouseX, mouseY);
 
         Area list = list(content);
         graphics.fill(list.x(), list.y(), list.right(), list.bottom(), 0xFF171B21);
         if (entries.isEmpty()) {
-            Theme.text(graphics, font, translate("empty_folder"), list.x() + 4, list.y() + 3, Theme.MUTED);
+            Theme.label(graphics, font, translate("empty_folder"), list.x() + 4, list.y() + 3, list.width() - 8, Theme.MUTED, mouseX, mouseY);
         }
         int visible = Math.max(1, list.height() / LINE);
         scrolled = Math.clamp(scrolled, 0, Math.max(0, entries.size() - visible));
@@ -88,36 +106,85 @@ final class FilesWindow extends OsWindow {
             if (entry.name().equals(selected)) {
                 graphics.fill(list.x(), y, list.right(), y + LINE, Theme.SELECTION);
             }
-            int color = entry.directory() ? Theme.WARNING : Theme.TEXT;
-            Theme.text(graphics, font, Theme.fit(font, entry.name() + (entry.directory() ? "/" : ""), list.width() - 44),
-                    list.x() + 4, y + 1, color);
+            Theme.label(graphics, font, entry.name() + (entry.directory() ? "/" : ""), list.x() + 4, y + 1, list.width() - 44,
+                    entry.directory() ? Theme.WARNING : Theme.TEXT, mouseX, mouseY);
             Theme.text(graphics, font, entry.size(), list.right() - 4 - font.width(entry.size()), y + 1, Theme.MUTED);
         }
-        Theme.text(graphics, font, Theme.fit(font, error.isEmpty() ? translate("files_hint") : error, content.width() - 8),
-                content.x() + 4, content.bottom() - 9, error.isEmpty() ? Theme.MUTED : Theme.BAD);
+        String status = !error.isEmpty() ? error
+                : clipped.isEmpty() ? translate("files_hint")
+                : translate(moving ? "cut_file" : "copied_file", VirtualFileSystem.name(clipped));
+        Theme.label(graphics, font, status, content.x() + 4, content.bottom() - 9, content.width() - 12,
+                error.isEmpty() ? Theme.MUTED : Theme.BAD, mouseX, mouseY);
+    }
+
+    private String selectedPath() {
+        return VirtualFileSystem.normalize(directory, selected);
+    }
+
+    private void act(String action) {
+        naming = null;
+        error = "";
+        switch (action) {
+            case "up" -> go(VirtualFileSystem.parent(directory));
+            case "new_file" -> ask(ComputerRequest.Op.CREATE_FILE, "");
+            case "new_folder" -> ask(ComputerRequest.Op.MAKE_DIRECTORY, "");
+            case "rename" -> {
+                if (!selected.isEmpty()) {
+                    ask(ComputerRequest.Op.MOVE, selected);
+                }
+            }
+            case "copy", "cut" -> {
+                if (!selected.isEmpty()) {
+                    clipped = selectedPath();
+                    moving = action.equals("cut");
+                }
+            }
+            case "paste" -> {
+                if (!clipped.isEmpty()) {
+                    send(moving ? ComputerRequest.Op.MOVE : ComputerRequest.Op.COPY, clipped,
+                            VirtualFileSystem.normalize(directory, VirtualFileSystem.name(clipped)));
+                    if (moving) {
+                        clipped = "";
+                    }
+                }
+            }
+            case "delete" -> delete();
+            default -> throw new IllegalArgumentException(action);
+        }
+    }
+
+    private void ask(ComputerRequest.Op op, String initial) {
+        naming = op;
+        name.set(initial);
+    }
+
+    private void delete() {
+        if (selected.isEmpty()) {
+            return;
+        }
+        String path = selectedPath();
+        os.dialog(translate("delete_question", selected),
+                new OsScreen.Choice(translate("delete"), () -> {
+                    send(ComputerRequest.Op.DELETE, path, "");
+                    selected = "";
+                }),
+                new OsScreen.Choice(translate("cancel"), () -> {
+                }));
     }
 
     @Override
     void click(Area content, double x, double y, boolean doubleClick) {
-        boolean confirmed = confirmingDelete;
-        confirmingDelete = false;
-        creating = null;
-        if (button(content, 0).contains(x, y)) {
-            go(VirtualFileSystem.parent(directory));
-        } else if (button(content, 1).contains(x, y)) {
-            creating = ComputerRequest.Op.CREATE_FILE;
-            newName.set("");
-        } else if (button(content, 2).contains(x, y)) {
-            creating = ComputerRequest.Op.MAKE_DIRECTORY;
-            newName.set("");
-        } else if (button(content, 3).contains(x, y) && !selected.isEmpty()) {
-            if (confirmed) {
-                send(ComputerRequest.Op.DELETE, VirtualFileSystem.normalize(directory, selected), "");
-                selected = "";
-            } else {
-                confirmingDelete = true;
+        if (naming != null) {
+            naming = null;
+        } else {
+            for (int i = 0; i < ACTIONS.length; i++) {
+                if (hit(button(content, i), x, y)) {
+                    act(ACTIONS[i]);
+                    return;
+                }
             }
-        } else if (list(content).contains(x, y)) {
+        }
+        if (list(content).contains(x, y)) {
             int index = scrolled + (int) (y - list(content).y()) / LINE;
             if (index >= entries.size()) {
                 selected = "";
@@ -126,11 +193,10 @@ final class FilesWindow extends OsWindow {
             Entry entry = entries.get(index);
             selected = entry.name();
             if (doubleClick) {
-                String path = VirtualFileSystem.normalize(directory, entry.name());
                 if (entry.directory()) {
-                    go(path);
+                    go(selectedPath());
                 } else {
-                    os.edit(path);
+                    os.edit(selectedPath());
                 }
             }
         }
@@ -138,23 +204,46 @@ final class FilesWindow extends OsWindow {
 
     @Override
     void key(KeyEvent event) {
-        if (creating == null) {
-            return;
-        }
-        if (event.isConfirmation()) {
-            if (!newName.value().isBlank()) {
-                send(creating, VirtualFileSystem.normalize(directory, newName.value().strip()), "");
+        boolean control = event.hasControlDown() && !event.hasAltDown();
+        if (naming != null) {
+            if (event.isConfirmation()) {
+                String written = name.value().strip();
+                if (!written.isEmpty()) {
+                    String path = VirtualFileSystem.normalize(directory, written);
+                    if (naming != ComputerRequest.Op.MOVE) {
+                        send(naming, path, "");
+                    } else if (!written.equals(selected)) {
+                        send(naming, selectedPath(), path);
+                        selected = written;
+                    }
+                }
+                naming = null;
+            } else {
+                name.key(event);
             }
-            creating = null;
-        } else {
-            newName.key(event);
+        } else if (event.key() == InputConstants.KEY_DELETE) {
+            act("delete");
+        } else if (control && event.shortcutKey() == 'c') {
+            act("copy");
+        } else if (control && event.shortcutKey() == 'x') {
+            act("cut");
+        } else if (control && event.shortcutKey() == 'v') {
+            act("paste");
+        } else if (event.isConfirmation()) {
+            entries.stream().filter(entry -> entry.name().equals(selected)).findFirst().ifPresent(entry -> {
+                if (entry.directory()) {
+                    go(selectedPath());
+                } else {
+                    os.edit(selectedPath());
+                }
+            });
         }
     }
 
     @Override
     void type(String text) {
-        if (creating != null) {
-            newName.type(text);
+        if (naming != null) {
+            name.type(text);
         }
     }
 
