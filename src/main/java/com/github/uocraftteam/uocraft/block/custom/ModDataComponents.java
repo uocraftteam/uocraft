@@ -13,7 +13,10 @@ public final class ModDataComponents {
     private static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, Uocraft.MODID);
 
-    /** The files and accounts of a server, on its item. */
+    public static final Supplier<DataComponentType<ServerId>> SERVER_ID =
+            COMPONENTS.registerComponentType("server_id", builder -> builder.persistent(ServerId.CODEC));
+
+    /** How the first version kept the whole disk on the item. Only read, to move it into the world. */
     public static final Supplier<DataComponentType<DiskData>> DISK =
             COMPONENTS.registerComponentType("server_disk", builder -> builder.persistent(DiskData.CODEC));
 

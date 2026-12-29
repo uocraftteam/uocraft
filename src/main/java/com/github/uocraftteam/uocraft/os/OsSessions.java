@@ -123,7 +123,7 @@ public final class OsSessions {
     }
 
     /** Logs the session into the server it is wired to, if it is not already. */
-    private static boolean connect(Session session, boolean greet) {
+    private static boolean connect(Session session, boolean greet, String wantedDirectory) {
         ServerBlockEntity server = server(session);
         if (server == null) {
             offline(session);
@@ -132,17 +132,22 @@ public final class OsSessions {
         if (server == session.server && !greet) {
             return true;
         }
-        ServerSystem system = server.system();
         String host = hostname(server.getBlockPos());
-        system.files().setTime(session.level().getOverworldClockTime());
         try {
+            ServerSystem system = server.mount();
+            system.files().setTime(session.level().getOverworldClockTime());
             String user = system.login(session.player.getUUID(), session.player.getGameProfile().name(), host);
             if (server != session.server) {
                 session.cwd = ServerSystem.home(user);
             }
             session.server = server;
             session.user = user;
-            server.setChanged();
+            server.changed();
+            // A screen that was closed and opened again goes back to where it was, if that is still a directory
+            Node wanted = wantedDirectory.isEmpty() ? null : system.files().find(user, wantedDirectory);
+            if (wanted != null && wanted.isDirectory() && system.files().can(user, wanted, 'x')) {
+                session.cwd = FileSystem.absolute("/", wantedDirectory);
+            }
             String motd = system.files().find(user, "/etc/motd") == null ? "" : system.files().read(user, "/etc/motd");
             session.send(OsReplyPayload.HELLO, user + "\n" + host + "\n" + ServerSystem.home(user) + "\n" + session.cwd,
                     motd, system.isAdmin(user) ? 1 : 0);
@@ -189,7 +194,8 @@ public final class OsSessions {
             close(player);
             return;
         }
-        if (!connect(session, request.op() == OsRequestPayload.HELLO) || request.op() == OsRequestPayload.HELLO) {
+        boolean hello = request.op() == OsRequestPayload.HELLO;
+        if (!connect(session, hello, hello ? clean(request.data(), false) : "") || hello) {
             return;
         }
 
@@ -200,7 +206,7 @@ public final class OsSessions {
         long before = system.files().revision();
         run(session, system, request, time);
         if (system.files().revision() != before) {
-            server.setChanged();
+            server.changed();
         }
     }
 
@@ -284,8 +290,116 @@ public final class OsSessions {
             }
             case OsRequestPayload.MAIL_SEND, OsRequestPayload.SAY -> say(session, system, request, time);
             case OsRequestPayload.STATUS -> status(session, system);
+            case OsRequestPayload.COMPLETE -> {
+                String line = clean(request.data(), false);
+                if (line.length() <= OsLimits.MAX_COMMAND) {
+                    Shell.Completion completion = new Shell(system, network(session), user, session.cwd, time).complete(line);
+                    session.send(OsReplyPayload.COMPLETE, line,
+                            completion.addition() + "\n" + String.join("\n", completion.choices()), 0);
+                }
+            }
+            case OsRequestPayload.MOVE, OsRequestPayload.COPY -> {
+                String to = FileSystem.absolute(session.cwd, clean(request.data(), false));
+                try {
+                    if (files.find(user, to) != null) {
+                        throw new OsException("File exists");
+                    }
+                    if (request.op() == OsRequestPayload.MOVE) {
+                        files.move(user, path, to);
+                    } else {
+                        files.copy(user, path, to, true);
+                    }
+                    session.send(OsReplyPayload.RESULT, "", "", 0);
+                } catch (OsException e) {
+                    session.send(OsReplyPayload.RESULT, "", FileSystem.nameOf(to) + ": " + e.getMessage(), 1);
+                }
+            }
+            case OsRequestPayload.TASKS -> sendTasks(session, system, time);
+            case OsRequestPayload.TASK -> sendTask(session, system, (int) request.number(), time);
+            case OsRequestPayload.TASK_ADD, OsRequestPayload.TASK_REMOVE, OsRequestPayload.TASK_SUBMIT,
+                 OsRequestPayload.TASK_GRADE -> classroom(session, system, request, path, time);
             default -> {
             }
+        }
+    }
+
+    private static void classroom(Session session, ServerSystem system, OsRequestPayload request, String path, long time) {
+        String user = session.user;
+        int id = (int) Math.max(0, Math.min(Integer.MAX_VALUE, request.number()));
+        String error = "";
+        try {
+            switch (request.op()) {
+                case OsRequestPayload.TASK_ADD -> Classroom.create(system, user, clean(request.target(), false),
+                        Math.max(0, request.number()), clean(request.data(), true), time);
+                case OsRequestPayload.TASK_REMOVE -> Classroom.remove(system, user, id);
+                case OsRequestPayload.TASK_SUBMIT ->
+                        Classroom.submit(system, user, id, system.files().read(user, path), time);
+                default -> {
+                    String student = clean(request.target(), false);
+                    String[] grade = clean(request.data(), true).split("\n", 2);
+                    if (Classroom.grade(system, user, id, student, grade[0], grade.length > 1 ? grade[1] : "", time)) {
+                        network(session).mailArrived(user, student);
+                    } else {
+                        error = "Graded, but the mailbox of " + student + " is full";
+                    }
+                }
+            }
+        } catch (OsException e) {
+            error = e.getMessage();
+        }
+        session.send(OsReplyPayload.RESULT, "", error, error.isEmpty() ? 0 : 1);
+        if (request.op() == OsRequestPayload.TASK_SUBMIT || request.op() == OsRequestPayload.TASK_GRADE) {
+            sendTask(session, system, id, time);
+        } else {
+            sendTasks(session, system, time);
+        }
+    }
+
+    /** One line with role and day, then one per task: id, title, last day, closed, state. */
+    private static void sendTasks(Session session, ServerSystem system, long time) {
+        boolean teacher = Classroom.teaches(system, session.user);
+        StringBuilder data = new StringBuilder(teacher ? "teacher" : "student").append('\t').append(Classroom.day(time))
+                .append('\n');
+        for (Classroom.Task task : Classroom.tasks(system)) {
+            String state;
+            if (teacher) {
+                List<Classroom.Work> works = Classroom.works(system, task.id());
+                state = works.stream().filter(Classroom.Work::submitted).count() + "/" + works.size();
+            } else {
+                Classroom.Work work = Classroom.work(system, task.id(), session.user);
+                state = !work.grade().isEmpty() ? work.grade() : work.submitted() ? "in" : "";
+            }
+            data.append(task.id()).append('\t').append(task.title()).append('\t').append(task.deadline()).append('\t')
+                    .append(task.closed(time) ? 1 : 0).append('\t').append(state).append('\n');
+        }
+        session.send(OsReplyPayload.TASKS, "", data.toString(), 0);
+    }
+
+    /**
+     * Lines "title", "author", "deadline", "closed", "role" and "text" (one per line of the statement), then one
+     * "work" per student the asker may see: name, handed in, grade, comment.
+     */
+    private static void sendTask(Session session, ServerSystem system, int id, long time) {
+        try {
+            Classroom.Task task = Classroom.task(system, id);
+            boolean teacher = Classroom.teaches(system, session.user);
+            StringBuilder data = new StringBuilder()
+                    .append("title\t").append(task.title()).append('\n')
+                    .append("author\t").append(task.author()).append('\n')
+                    .append("deadline\t").append(task.deadline()).append('\n')
+                    .append("closed\t").append(task.closed(time) ? 1 : 0).append('\n')
+                    .append("role\t").append(teacher ? "teacher" : "student").append('\n');
+            task.statement().lines().forEach(line -> data.append("text\t").append(line.replace('\t', ' ')).append('\n'));
+            List<Classroom.Work> works = teacher ? Classroom.works(system, id)
+                    : List.of(Classroom.work(system, id, session.user));
+            for (Classroom.Work work : works) {
+                data.append("work\t").append(work.student()).append('\t').append(work.submitted() ? 1 : 0).append('\t')
+                        .append(work.grade()).append('\t').append(work.comment()).append('\n');
+            }
+            session.send(OsReplyPayload.TASK, "", data.toString(), id);
+        } catch (OsException e) {
+            session.send(OsReplyPayload.RESULT, "", e.getMessage(), 1);
+            sendTasks(session, system, time);
         }
     }
 

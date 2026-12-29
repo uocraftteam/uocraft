@@ -24,7 +24,7 @@ final class MessagesWindow extends OsWindow {
     boolean unread;
 
     MessagesWindow(OsScreen os) {
-        super(os, "messages", 120, 30, 240, 170);
+        super(os, "messages", 120, 30, 240, 170, 200, 130);
     }
 
     @Override
@@ -128,13 +128,13 @@ final class MessagesWindow extends OsWindow {
         Draw.text(g, font, toLabel.getString(), x + 4, y + h - 39, Draw.DIM);
         field(fx, y + h - 42, 100, to, focused && typing == to, () -> typing = to);
         if (to.get().isEmpty() && !mail && !(focused && typing == to)) {
-            Draw.fit(g, font, label("everyone").getString(), fx + 3, y + h - 39, 94, Draw.DIM);
+            fit(label("everyone").getString(), fx + 3, y + h - 39, 94, Draw.DIM);
         }
         Draw.text(g, font, textLabel.getString(), x + 4, y + h - 24, Draw.DIM);
         int send = buttonWidth(label("send"));
         field(fx, y + h - 27, x + w - 6 - send - fx, text, focused && typing == text, () -> typing = text);
         button(x + w - 3 - send, y + h - 27, label("send"), this::send);
-        Draw.fit(g, font, message, x + 4, y + h - 11, w - 8, Draw.ERROR);
+        fit(message, x + 4, y + h - 11, w - 8, Draw.ERROR);
     }
 
     private int tabButton(int x, int y, Component label, boolean active, Runnable action) {

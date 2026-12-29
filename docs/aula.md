@@ -60,11 +60,37 @@ Así, un solo servidor al final de una bancada conecta todos sus ordenadores. Si
 
 ### El sistema
 
-Los ordenadores no guardan nada: los archivos viven en el servidor, y quienes usan el mismo servidor ven lo mismo. Tienes una cuenta automática, sin contraseña, y tu carpeta `/home/<usuario>`. Quien coloca el servidor lo administra y puede usar `sudo`.
+Los ordenadores no guardan nada: los archivos viven en el servidor, y quienes usan el mismo servidor ven lo mismo. Tienes una cuenta automática, sin contraseña, y tu carpeta `/home/<usuario>`.
 
-- **Terminal:** escribe `help` para ver los comandos. Hay tuberías (`|`) y redirecciones (`>`, `>>`).
-- **Archivos** y **Editor:** el editor avisa si otra persona cambia el archivo que tienes abierto. `/srv/compartido` es de todos.
+Quien coloca el servidor por primera vez lo administra: puede usar `sudo` y empieza en el grupo `profesores`. El resto empieza en `alumnos`. El administrador cambia los grupos con `sudo usermod -aG profesores ana` (añadir) y `-rG` (quitar).
+
+- **Terminal:** `help` enseña los comandos y `man <orden>` explica cada una. `Tab` completa, las flechas repiten y puedes encadenar con `|`, `;`, `&&` y `||`. Se copia y pega con `Ctrl+Shift+C` y `Ctrl+Shift+V`.
+- **Archivos:** renombra, copia, mueve y borra (pide confirmación).
+- **Editor:** selección, copiar, pegar, deshacer (`Ctrl+Z`) y guardar (`Ctrl+S`). Avisa antes de perder cambios y si otra persona cambia el archivo. `/srv/compartido` es de todos.
 - **Mensajes:** escribe a quien esté conectado (`write`, `wall`) o déjale correo (`mail`).
+- **Entregas:** las tareas de clase (ver abajo).
 - **Servidor:** quién está conectado y cuánto espacio queda.
 
-Al romper el servidor, los archivos **viajan con él** y siguen ahí cuando lo vuelves a colocar. Caben 64 000 caracteres en total y 8192 por archivo.
+Las ventanas se mueven, se agrandan arrastrando los lados de abajo o la esquina, se minimizan y se maximizan (también con doble clic en el título). Si apagas el ordenador y lo vuelves a encender, siguen como las dejaste mientras no salgas del mundo.
+
+### Entregas
+
+1. Un profesor pulsa **Nueva tarea** y escribe título, enunciado y, si quiere, el último día (un número de día del mundo).
+2. Cada alumno abre la tarea, escribe el nombre de su archivo y pulsa **Entregar**. Se guarda una copia; puede volver a entregar hasta que pase el plazo o le pongan nota.
+3. El profesor elige a un alumno, **abre** su entrega y la califica de 0 a 10, con un comentario.
+4. El alumno ve su nota y recibe un aviso y un correo.
+
+Cada alumno solo ve lo suyo, y nadie cambia las notas a mano, ni con `sudo`. Desde la terminal:
+
+```
+task add -d 9 "Practica 1" "Entrega un script"
+submit 1 practica.sh
+grade 1 ana 8,5 Muy bien
+tasks 1
+```
+
+### Si rompes el servidor
+
+El objeto recuerda su disco: al colocarlo de nuevo vuelve todo, y sigue administrándolo la misma persona. Si el objeto se destruye o desaparece, los archivos no se pueden recuperar.
+
+Caben 64 000 caracteres en archivos (8192 por archivo) y 20 tareas. En cada mundo puede haber 256 servidores con disco.

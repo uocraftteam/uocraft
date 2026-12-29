@@ -31,6 +31,21 @@ public record OsRequestPayload(BlockPos computer, int op, String target, String 
     /** target: user, or empty for everyone. */
     public static final int SAY = 13;
     public static final int STATUS = 14;
+    /** data: the command line up to the cursor. */
+    public static final int COMPLETE = 15;
+    /** target: source; data: destination. */
+    public static final int MOVE = 16;
+    public static final int COPY = 17;
+    public static final int TASKS = 18;
+    /** number: task. */
+    public static final int TASK = 19;
+    /** target: title; data: statement; number: last day or 0. */
+    public static final int TASK_ADD = 20;
+    public static final int TASK_REMOVE = 21;
+    /** number: task; target: file to hand in. */
+    public static final int TASK_SUBMIT = 22;
+    /** number: task; target: student; data: grade and comment, one per line. */
+    public static final int TASK_GRADE = 23;
 
     public static final Type<OsRequestPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(Uocraft.MODID, "os_request"));

@@ -40,6 +40,12 @@ public record OsReplyPayload(BlockPos computer, int kind, String target, String 
     public static final int RESULT = 14;
     /** Files changed: ask again for what is on screen. */
     public static final int CHANGED = 15;
+    /** target: the line it was asked for; data: what to add to it, then the choices, one per line. */
+    public static final int COMPLETE = 16;
+    /** data: see {@code OsSessions.sendTasks}. */
+    public static final int TASKS = 17;
+    /** number: task; data: see {@code OsSessions.sendTask}. */
+    public static final int TASK = 18;
 
     public static final int FROM_WRITE = 0;
     public static final int FROM_WALL = 1;

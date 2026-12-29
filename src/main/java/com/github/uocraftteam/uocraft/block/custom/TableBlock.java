@@ -1,6 +1,7 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
 import com.github.uocraftteam.uocraft.block.ModBlocks;
+import com.github.uocraftteam.uocraft.os.OsLimits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -33,9 +34,6 @@ public final class TableBlock extends HorizontalDirectionalBlock {
     public static final BooleanProperty JOINED_CW = BooleanProperty.create("joined_cw");
     public static final BooleanProperty JOINED_CCW = BooleanProperty.create("joined_ccw");
     public static final BooleanProperty NETWORK = BooleanProperty.create("network");
-
-    /** Tables looked at in each direction when searching the row for a server. */
-    private static final int MAX_ROW = 32;
 
     private static final Map<Direction, VoxelShape> TOP = Shapes.rotateHorizontal(Shapes.or(
             Block.box(0, 14, 0, 16, 16, 16),
@@ -114,10 +112,14 @@ public final class TableBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        List<BlockPos> row = row(level, pos, state.getValue(FACING));
+        List<BlockPos> row = new ArrayList<>();
+        boolean whole = row(level, pos, state.getValue(FACING), row);
         boolean network = row.stream().anyMatch(table -> Direction.Plane.HORIZONTAL.stream()
                 .anyMatch(side -> level.getBlockState(table.relative(side)).is(ModBlocks.SERVER_BLOCK)));
 
+        if (!network && !whole) {
+            return; // The server may be in the part of the row that is not loaded
+        }
         for (BlockPos table : row) {
             BlockState tableState = level.getBlockState(table);
             if (tableState.getValue(NETWORK) != network) {
@@ -130,22 +132,35 @@ public final class TableBlock extends HorizontalDirectionalBlock {
     static List<BlockPos> servers(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         TableBlock table = (TableBlock) state.getBlock();
-        return table.row(level, pos, state.getValue(FACING)).stream()
+        List<BlockPos> row = new ArrayList<>();
+        table.row(level, pos, state.getValue(FACING), row);
+        return row.stream()
                 .flatMap(at -> Direction.Plane.HORIZONTAL.stream().map(at::relative))
-                .filter(at -> level.getBlockState(at).is(ModBlocks.SERVER_BLOCK))
+                .filter(at -> level.isLoaded(at) && level.getBlockState(at).is(ModBlocks.SERVER_BLOCK))
                 .toList();
     }
 
-    private List<BlockPos> row(Level level, BlockPos pos, Direction facing) {
-        List<BlockPos> row = new ArrayList<>();
+    /**
+     * Fills {@code row} with the tables joined to the one at {@code pos}, without loading chunks. False if part of
+     * the row could not be looked at.
+     */
+    private boolean row(Level level, BlockPos pos, Direction facing, List<BlockPos> row) {
         row.add(pos);
+        boolean whole = true;
         for (Direction side : List.of(facing.getClockWise(), facing.getCounterClockWise())) {
             BlockPos next = pos.relative(side);
-            for (int i = 0; i < MAX_ROW && joins(level.getBlockState(next), facing); i++) {
+            for (int i = 0; i < OsLimits.MAX_ROW; i++) {
+                if (!level.isLoaded(next)) {
+                    whole = false;
+                    break;
+                }
+                if (!joins(level.getBlockState(next), facing)) {
+                    break;
+                }
                 row.add(next);
                 next = next.relative(side);
             }
         }
-        return row;
+        return whole;
     }
 }

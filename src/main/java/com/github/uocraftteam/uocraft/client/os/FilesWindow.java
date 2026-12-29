@@ -7,6 +7,7 @@ import com.github.uocraftteam.uocraft.os.ServerSystem;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -25,13 +26,17 @@ final class FilesWindow extends OsWindow {
     private String message = "";
     private int first;
     private int visible = 1;
+    private int listTop;
     /** OsRequestPayload.MKDIR or TOUCH while typing the name of the new one, or 0. */
     private int creating;
     private boolean confirming;
+    /** What Paste would bring, and whether it moves it. */
+    private String clipboard = "";
+    private boolean cutting;
     private final TextBuffer name = new TextBuffer(OsLimits.MAX_NAME, false);
 
     FilesWindow(OsScreen os) {
-        super(os, "files", 74, 26, 250, 170);
+        super(os, "files", 74, 26, 250, 170, 190, 130);
     }
 
     @Override
@@ -41,6 +46,7 @@ final class FilesWindow extends OsWindow {
         selected = "";
         message = "";
         creating = 0;
+        clipboard = "";
         if (open) {
             list();
         }
@@ -115,10 +121,55 @@ final class FilesWindow extends OsWindow {
     private void create() {
         String typed = name.get().strip();
         if (!typed.isEmpty() && !typed.contains("/")) {
-            os.send(creating, FileSystem.join(path, typed), "", 0);
+            if (creating != OsRequestPayload.MOVE) {
+                os.send(creating, FileSystem.join(path, typed), "", 0);
+            } else if (!typed.equals(renaming)) {
+                os.send(creating, FileSystem.join(path, renaming), FileSystem.join(path, typed), 0);
+            }
             selected = typed;
         }
         creating = 0;
+    }
+
+    private String renaming = "";
+
+    private void rename() {
+        Entry entry = selection();
+        if (entry != null) {
+            renaming = entry.name();
+            ask(OsRequestPayload.MOVE);
+            name.set(renaming);
+        }
+    }
+
+    private void take(boolean cut) {
+        Entry entry = selection();
+        if (entry != null) {
+            clipboard = FileSystem.join(path, entry.name());
+            cutting = cut;
+            message = "";
+        }
+    }
+
+    private void paste() {
+        if (clipboard.isEmpty()) {
+            return;
+        }
+        String original = FileSystem.nameOf(clipboard);
+        String target = original;
+        // A copy next to the original needs another name
+        for (int i = 2; !cutting && taken(target); i++) {
+            target = original + "-" + i;
+        }
+        os.send(cutting ? OsRequestPayload.MOVE : OsRequestPayload.COPY, clipboard, FileSystem.join(path, target), 0);
+        selected = target;
+        if (cutting) {
+            clipboard = "";
+        }
+    }
+
+    private boolean taken(String wanted) {
+        return entries.stream().anyMatch(e -> e.name().equals(wanted));
     }
 
     private void delete() {
@@ -144,20 +195,26 @@ final class FilesWindow extends OsWindow {
 
     @Override
     void content(int x, int y, int w, int h, boolean focused) {
-        int bx = x + 3;
-        bx += button(bx, y + 3, label("up"), () -> go(FileSystem.parentOf(path))) + 2;
-        bx += button(bx, y + 3, label("home"), () -> go(os.home)) + 2;
-        button(bx, y + 3, label("shared"), () -> go(ServerSystem.SHARED));
-        bx = x + 3;
-        bx += button(bx, y + 17, label("new_folder"), () -> ask(OsRequestPayload.MKDIR)) + 2;
-        bx += button(bx, y + 17, label("new_file"), () -> ask(OsRequestPayload.TOUCH)) + 2;
-        if (selection() != null) {
-            button(bx, y + 17, label(confirming ? "confirm" : "delete"), this::delete);
+        flow(x + 3, y + 3, x + w - 3);
+        flowButton(label("up"), () -> go(FileSystem.parentOf(path)));
+        flowButton(label("home"), () -> go(os.home));
+        flowButton(label("shared"), () -> go(ServerSystem.SHARED));
+        flowButton(label("new_folder"), () -> ask(OsRequestPayload.MKDIR));
+        flowButton(label("new_file"), () -> ask(OsRequestPayload.TOUCH));
+        if (!clipboard.isEmpty()) {
+            flowButton(label("paste"), this::paste);
         }
-        Draw.fit(g, font, path, x + 4, y + 33, w - 8, Draw.ACCENT);
+        if (selection() != null) {
+            flowButton(label("rename"), this::rename);
+            flowButton(label("copy"), () -> take(false));
+            flowButton(label("cut"), () -> take(true));
+            flowButton(label(confirming ? "confirm" : "delete"), this::delete);
+        }
+        fit(path, x + 4, flowY + 16, w - 8, Draw.ACCENT);
 
-        int top = y + 43;
+        int top = flowY + 26;
         int bottom = y + h - 13;
+        listTop = top;
         g.fill(x + 2, top, x + w - 2, bottom, Draw.DEEP);
         visible = Math.max(1, (bottom - top) / LINE);
         first = Math.max(0, Math.min(first, entries.size() - visible));
@@ -175,9 +232,9 @@ final class FilesWindow extends OsWindow {
             }
             icon(x + 5, row + 2, entry.directory());
             boolean wide = w >= 200;
-            Draw.fit(g, font, entry.name(), x + 18, row + 2, w - (wide ? 144 : 30), Draw.INK);
+            fit(entry.name(), x + 18, row + 2, w - (wide ? 144 : 30), Draw.INK);
             if (wide) {
-                Draw.fit(g, font, entry.owner(), x + w - 122, row + 2, 54, Draw.DIM);
+                fit(entry.owner(), x + w - 122, row + 2, 54, Draw.DIM);
                 Draw.mono(g, font, entry.permissions().substring(1), x + w - 64, row + 2, Draw.DIM);
             }
         }
@@ -187,12 +244,13 @@ final class FilesWindow extends OsWindow {
         Draw.scrollbar(g, x + w - 5, top, bottom - top, entries.size(), visible, first);
 
         if (creating != 0) {
-            Component ask = label(creating == OsRequestPayload.MKDIR ? "folder_name" : "file_name");
+            Component ask = label(creating == OsRequestPayload.MKDIR ? "folder_name"
+                    : creating == OsRequestPayload.MOVE ? "new_name" : "file_name");
             Draw.text(g, font, ask.getString(), x + 4, y + h - 10, Draw.WARNING);
             int at = x + 7 + font.width(ask);
             field(at, y + h - 13, x + w - 2 - at, name, focused, () -> { });
         } else {
-            Draw.fit(g, font, message.isEmpty() ? label("hint").getString() : message, x + 4, y + h - 10, w - 8,
+            fit(message.isEmpty() ? label("hint").getString() : message, x + 4, y + h - 10, w - 8,
                     message.isEmpty() ? Draw.DIM : Draw.ERROR);
         }
     }
@@ -209,12 +267,13 @@ final class FilesWindow extends OsWindow {
     }
 
     @Override
-    void click(double px, double py, boolean doubleClick) {
+    void click(MouseButtonEvent event, boolean doubleClick) {
         String before = selected;
-        super.click(px, py, doubleClick);
+        double py = event.y();
+        super.click(event, doubleClick);
         Entry entry = selection();
         // Only a second click on a row of the list opens it
-        if (doubleClick && entry != null && selected.equals(before) && py >= y + TITLE + 43 && py < y + height - 14) {
+        if (doubleClick && entry != null && selected.equals(before) && py >= listTop && py < y + height - 14) {
             activate(entry);
         }
     }
@@ -230,7 +289,16 @@ final class FilesWindow extends OsWindow {
             return name.key(event);
         }
         Entry entry = selection();
-        if (enter && entry != null) {
+        if (event.hasControlDown()) {
+            switch (event.shortcutKey()) {
+                case 'c' -> take(false);
+                case 'x' -> take(true);
+                case 'v' -> paste();
+                default -> {
+                    return false;
+                }
+            }
+        } else if (enter && entry != null) {
             activate(entry);
         } else if (event.key() == InputConstants.KEY_DELETE) {
             delete();

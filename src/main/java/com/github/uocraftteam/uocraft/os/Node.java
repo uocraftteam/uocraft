@@ -7,6 +7,7 @@ import java.util.TreeMap;
 /** A file or directory. Only {@link FileSystem} changes it. */
 public final class Node {
     String owner;
+    String group;
     int mode;
     long time;
     long revision;
@@ -17,6 +18,7 @@ public final class Node {
     Node(boolean directory, String owner, int mode, long time, long revision) {
         this.children = directory ? new TreeMap<>() : null;
         this.owner = owner;
+        this.group = owner;
         this.mode = mode;
         this.time = time;
         this.revision = revision;
@@ -28,6 +30,10 @@ public final class Node {
 
     public String owner() {
         return owner;
+    }
+
+    public String group() {
+        return group;
     }
 
     public int mode() {

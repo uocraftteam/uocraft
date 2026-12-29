@@ -27,11 +27,12 @@ public final class ModBlockLoot extends BlockLootSubProvider {
         this.dropSelf(ModBlocks.EII_BLOCK.get());
         this.dropSelf(ModBlocks.COMPUTER.get());
         this.dropSelf(ModBlocks.GREEN_SEMINAR_TABLE.get());
-        // The server keeps its files on its item
-        this.add(ModBlocks.SERVER_BLOCK.get(), block -> LootTable.lootTable().withPool(this.applyExplosionCondition(block,
+        // The item of a server says which disk is its own, so not even an explosion may destroy it
+        this.add(ModBlocks.SERVER_BLOCK.get(), block -> LootTable.lootTable().withPool(
                 LootPool.lootPool().add(LootItem.lootTableItem(block)
                         .apply(CopyComponentsFunction.copyComponentsFromBlockEntity(LootContextParams.BLOCK_ENTITY)
-                                .include(ModDataComponents.DISK.get()))))));
+                                .include(ModDataComponents.SERVER_ID.get())
+                                .include(ModDataComponents.DISK.get())))));
         this.add(ModBlocks.COFFEE_MACHINE.get(), noDrop());
     }
     @Override

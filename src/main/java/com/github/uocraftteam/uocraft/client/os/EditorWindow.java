@@ -6,6 +6,7 @@ import com.github.uocraftteam.uocraft.os.OsRequestPayload;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** A text editor that notices when someone else touches the file it has open. */
@@ -23,11 +24,13 @@ final class EditorWindow extends OsWindow {
     private String sent = "";
     /** The file asked for while there were unsaved changes. */
     private String waiting = "";
+    /** The window was asked to close with unsaved changes. */
+    private boolean closing;
     private final TextBuffer text = new TextBuffer(OsLimits.MAX_FILE_CHARS, true);
     private final TextBuffer name = new TextBuffer(OsLimits.MAX_PATH, false);
 
     EditorWindow(OsScreen os) {
-        super(os, "editor", 100, 18, 260, 180);
+        super(os, "editor", 100, 18, 260, 180, 200, 120);
     }
 
     boolean dirty() {
@@ -54,6 +57,7 @@ final class EditorWindow extends OsWindow {
             return;
         }
         if (dirty()) {
+            closing = false;
             waiting = file;
             warning = Warning.UNSAVED;
             return;
@@ -182,31 +186,45 @@ final class EditorWindow extends OsWindow {
     }
 
     @Override
+    boolean requestClose() {
+        if (dirty()) {
+            closing = true;
+            waiting = "";
+            warning = Warning.UNSAVED;
+            return false;
+        }
+        return true;
+    }
+
+    @Override
     void content(int x, int y, int w, int h, boolean focused) {
         if (path.isEmpty()) {
             Draw.text(g, font, label("ask").getString(), x + 6, y + 8, Draw.INK);
             field(x + 6, y + 20, w - 12, name, focused, () -> { });
             button(x + 6, y + 38, label("open"), this::openTyped);
-            Draw.fit(g, font, message, x + 6, y + 56, w - 12, messageColor);
+            fit(message, x + 6, y + 56, w - 12, messageColor);
             return;
         }
         int bx = x + 3;
-        bx += button(bx, y + 3, label("save"), () -> save(false)) + 2;
+        if (writable) {
+            bx += button(bx, y + 3, label("save"), () -> save(false)) + 2;
+        }
         bx += button(bx, y + 3, label("close"), () -> {
             if (dirty() && warning != Warning.UNSAVED) {
                 waiting = "";
+                closing = false;
                 warning = Warning.UNSAVED;
             } else {
                 close();
             }
         }) + 6;
-        Draw.fit(g, font, os.shortPath(path), bx, y + 5, x + w - 4 - bx, Draw.DIM);
+        fit(os.shortPath(path), bx, y + 5, x + w - 4 - bx, Draw.DIM);
 
         int top = y + 18;
         if (warning != Warning.NONE) {
             g.fill(x + 2, top, x + w - 2, top + 26, 0xFF4A3B12);
             String key = warning == Warning.UNSAVED ? "unsaved" : warning == Warning.DELETED ? "deleted" : "changed";
-            Draw.fit(g, font, label(key).getString(), x + 5, top + 3, w - 10, Draw.WARNING);
+            fit(label(key).getString(), x + 5, top + 3, w - 10, Draw.WARNING);
             int at = x + 5;
             if (warning == Warning.CHANGED) {
                 at += button(at, top + 13, label("reload"), this::reload) + 3;
@@ -217,7 +235,9 @@ final class EditorWindow extends OsWindow {
                 at += button(at, top + 13, label("discard"), () -> {
                     String next = waiting;
                     close();
-                    if (!next.isEmpty()) {
+                    if (closing) {
+                        os.closeWindow(this);
+                    } else if (!next.isEmpty()) {
                         open(next);
                     }
                 }) + 3;
@@ -229,19 +249,30 @@ final class EditorWindow extends OsWindow {
         g.fill(x + 2, top, x + w - 2, bottom, Draw.DEEP);
         area(x + 2, top, w - 4, bottom - top, () -> { });
         if (loaded) {
-            text.render(g, font, x + 5, top + 2, w - 10, bottom - top - 3, focused && writable, Draw.INK);
+            text.render(g, font, x + 5, top + 2, w - 10, bottom - top - 3, focused, Draw.INK);
         }
         String size = text.get().length() + "/" + OsLimits.MAX_FILE_CHARS;
         Draw.text(g, font, size, x + w - 4 - font.width(size), y + h - 10, Draw.DIM);
-        Draw.fit(g, font, message, x + 4, y + h - 10, w - 14 - font.width(size), messageColor);
+        fit(message, x + 4, y + h - 10, w - 14 - font.width(size), messageColor);
+    }
+
+    /** Whether the last click was in the text, so that dragging selects. */
+    private boolean selecting;
+
+    @Override
+    void click(MouseButtonEvent event, boolean doubleClick) {
+        int top = y + TITLE + 18 + (warning != Warning.NONE ? 29 : 0);
+        selecting = loaded && !path.isEmpty() && event.y() >= top && event.y() < y + height - 13;
+        super.click(event, doubleClick);
+        if (selecting) {
+            text.click(event.x(), event.y() - 2, event.hasShiftDown());
+        }
     }
 
     @Override
-    void click(double px, double py, boolean doubleClick) {
-        super.click(px, py, doubleClick);
-        int top = y + TITLE + 18 + (warning != Warning.NONE ? 29 : 0);
-        if (loaded && py >= top && py < y + height - 13) {
-            text.click(px, py - 2);
+    void drag(double px, double py) {
+        if (selecting) {
+            text.drag(px, py - 2);
         }
     }
 
@@ -261,8 +292,10 @@ final class EditorWindow extends OsWindow {
         if (!loaded) {
             return false;
         }
-        if (!writable && event.key() != InputConstants.KEY_UP && event.key() != InputConstants.KEY_DOWN
-                && event.key() != InputConstants.KEY_LEFT && event.key() != InputConstants.KEY_RIGHT) {
+        boolean moving = event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN
+                || event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT
+                || event.hasControlDown() && (event.shortcutKey() == 'a' || event.shortcutKey() == 'c');
+        if (!writable && !moving) {
             return false;
         }
         boolean handled = text.key(event);

@@ -1,14 +1,18 @@
 package com.github.uocraftteam.uocraft.client.os;
 
+import com.github.uocraftteam.uocraft.os.OsLimits;
 import com.github.uocraftteam.uocraft.os.OsReplyPayload;
 import com.github.uocraftteam.uocraft.os.OsRequestPayload;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import java.util.ArrayList;
@@ -17,7 +21,7 @@ import java.util.List;
 /** The desktop of a computer. It only shows what the server says and asks it for things. */
 public final class OsScreen extends Screen {
     private static final int TASKBAR = 16;
-    private static final int ICON_WIDTH = 50;
+    private static final int ICON_WIDTH = 56;
     private static final int ICON_HEIGHT = 36;
 
     private enum State { BOOTING, ONLINE, OFFLINE }
@@ -34,16 +38,25 @@ public final class OsScreen extends Screen {
     private final EditorWindow editor = new EditorWindow(this);
     private final MessagesWindow messages = new MessagesWindow(this);
     private final StatusWindow status = new StatusWindow(this);
-    private final List<OsWindow> apps = List.of(terminal, files, editor, messages, status);
+    private final TasksWindow tasks = new TasksWindow(this);
+    private final List<OsWindow> apps = List.of(terminal, files, editor, messages, tasks, status);
     /** Open windows, the last one on top. */
     private final List<OsWindow> stack = new ArrayList<>();
 
-    private OsWindow dragging;
+    /** The window the mouse holds since its last click: moving it, resizing it or inside it. */
+    private OsWindow held;
+    private boolean moving;
+    /** Sides being dragged, see {@link OsWindow#edges}. */
+    private int resizing;
     private int dragX;
     private int dragY;
     private int ticks;
     private boolean greeted;
     private boolean escapeWarned;
+    /** "user@host" of what the windows show, to keep it when logging into the same again. */
+    private String account = "";
+    /** Full text of something cut, under the mouse in this frame. */
+    String tooltip = "";
     private String toast = "";
     private int toastTicks;
 
@@ -56,7 +69,18 @@ public final class OsScreen extends Screen {
         return computer;
     }
 
+    /** Whether the answer to the last change asked for belongs to the tasks window. */
+    private boolean tasksAsked;
+
     void send(int op, String target, String data, long number) {
+        switch (op) {
+            case OsRequestPayload.TASK_ADD, OsRequestPayload.TASK_REMOVE,
+                 OsRequestPayload.TASK_SUBMIT, OsRequestPayload.TASK_GRADE -> tasksAsked = true;
+            case OsRequestPayload.MKDIR, OsRequestPayload.TOUCH, OsRequestPayload.DELETE, OsRequestPayload.MOVE,
+                 OsRequestPayload.COPY, OsRequestPayload.SAY, OsRequestPayload.MAIL_SEND -> tasksAsked = false;
+            default -> {
+            }
+        }
         ClientPacketDistributor.sendToServer(new OsRequestPayload(computer, op, target, data, number));
     }
 
@@ -69,6 +93,20 @@ public final class OsScreen extends Screen {
         editor.open(path);
     }
 
+    /** The player turns the computer on again: the windows are as they were left. */
+    void reopen() {
+        state = State.BOOTING;
+        greeted = false;
+        escapeWarned = false;
+        held = null;
+        toastTicks = 0;
+    }
+
+    private void hello() {
+        // Nowhere in particular the first time: the server picks the home directory
+        send(OsRequestPayload.HELLO, "", account.isEmpty() || cwd.length() > OsLimits.MAX_PATH ? "" : cwd, 0);
+    }
+
     @Override
     protected void init() {
         // Without this the keyboard sends keys but no characters
@@ -76,7 +114,8 @@ public final class OsScreen extends Screen {
         apps.forEach(this::clamp);
         if (!greeted) {
             greeted = true;
-            send(OsRequestPayload.HELLO, "", "", 0);
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_CHIME, 1.2F, 0.25F));
+            hello();
         }
     }
 
@@ -100,7 +139,7 @@ public final class OsScreen extends Screen {
             toastTicks--;
         }
         if (state == State.OFFLINE && ticks % 40 == 0) {
-            send(OsRequestPayload.HELLO, "", "", 0);
+            hello();
         } else if (state == State.ONLINE && status.open && !status.minimized && ticks % 40 == 0) {
             send(OsRequestPayload.STATUS, "", "", 0);
         }
@@ -110,7 +149,7 @@ public final class OsScreen extends Screen {
 
     void receive(OsReplyPayload reply) {
         switch (reply.kind()) {
-            case OsReplyPayload.HELLO -> hello(reply);
+            case OsReplyPayload.HELLO -> welcome(reply);
             case OsReplyPayload.OFFLINE -> {
                 state = State.OFFLINE;
                 host = "";
@@ -134,16 +173,23 @@ public final class OsScreen extends Screen {
             case OsReplyPayload.NOTICE -> notice(reply);
             case OsReplyPayload.STATUS -> status.received(reply.data());
             case OsReplyPayload.RESULT -> {
-                files.result(reply.data());
-                messages.result(reply.data());
+                if (tasksAsked) {
+                    tasks.result(reply.data());
+                } else {
+                    files.result(reply.data());
+                    messages.result(reply.data());
+                }
             }
+            case OsReplyPayload.COMPLETE -> terminal.completed(reply.target(), reply.data());
+            case OsReplyPayload.TASKS -> tasks.listed(reply.data());
+            case OsReplyPayload.TASK -> tasks.detail(reply.number(), reply.data());
             case OsReplyPayload.CHANGED -> stack.forEach(OsWindow::changed);
             default -> {
             }
         }
     }
 
-    private void hello(OsReplyPayload reply) {
+    private void welcome(OsReplyPayload reply) {
         String[] fields = reply.target().split("\n", 4);
         if (fields.length < 4) {
             return;
@@ -153,8 +199,13 @@ public final class OsScreen extends Screen {
         home = fields[2];
         cwd = fields[3];
         state = State.ONLINE;
-        apps.forEach(OsWindow::reset);
-        terminal.print(reply.data(), Draw.DIM);
+        if (account.equals(user + "@" + host)) {
+            stack.forEach(OsWindow::changed);
+        } else {
+            account = user + "@" + host;
+            apps.forEach(OsWindow::reset);
+            terminal.print(reply.data(), Draw.DIM);
+        }
         if (stack.isEmpty()) {
             launch(terminal);
         }
@@ -214,19 +265,15 @@ public final class OsScreen extends Screen {
         }
     }
 
-    private void closeWindow(OsWindow window) {
+    void closeWindow(OsWindow window) {
         window.open = false;
         stack.remove(window);
     }
 
     private void clamp(OsWindow window) {
-        if (width == 0) {
-            return;
+        if (width > 0) {
+            window.clamp(width, height - TASKBAR);
         }
-        window.width = Math.min(window.width, width);
-        window.height = Math.min(window.height, height - TASKBAR);
-        window.x = Math.max(0, Math.min(window.x, width - window.width));
-        window.y = Math.max(0, Math.min(window.y, height - TASKBAR - window.height));
     }
 
     // ---- drawing ----
@@ -253,15 +300,22 @@ public final class OsScreen extends Screen {
             boot(g);
             return;
         }
+        tooltip = "";
         for (int i = 0; i < apps.size(); i++) {
             icon(g, i, mouseX, mouseY);
         }
         OsWindow focused = top();
+        // Only the window under the mouse reacts to it
+        OsWindow hovered = held != null ? held : at(mouseX, mouseY);
+        if (hovered != null) {
+            tooltip = ""; // An icon under a window
+        }
         for (OsWindow window : stack) {
             if (!window.minimized) {
                 g.nextStratum();
-                boolean active = window == focused;
-                window.render(g, font, active ? mouseX : -1, active ? mouseY : -1, active);
+                boolean under = window == hovered;
+                window.render(g, font, under ? mouseX : -1000, under ? mouseY : -1000, window == focused,
+                        window == held ? resizing : 0);
             }
         }
         g.nextStratum();
@@ -271,6 +325,29 @@ public final class OsScreen extends Screen {
             Draw.box(g, width - w - 4, height - TASKBAR - 20, w, 16, Draw.RAISED, Draw.WARNING);
             Draw.fit(g, font, toast, width - w + 2, height - TASKBAR - 16, w - 12, Draw.INK);
         }
+        if (!tooltip.isEmpty()) {
+            g.nextStratum();
+            List<FormattedCharSequence> lines = font.split(Component.literal(tooltip), Math.min(220, width - 16));
+            int w = lines.stream().mapToInt(font::width).max().orElse(0) + 8;
+            int h = lines.size() * 10 + 5;
+            int x = Math.max(0, Math.min(mouseX + 8, width - w));
+            int y = Math.max(0, mouseY - h - 2);
+            Draw.box(g, x, y, w, h, Draw.DEEP, Draw.WARNING);
+            for (int i = 0; i < lines.size(); i++) {
+                g.text(font, lines.get(i), x + 4, y + 4 + i * 10, Draw.INK, false);
+            }
+        }
+    }
+
+    /** The top window under a point, counting the grips around it. */
+    private OsWindow at(double x, double y) {
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            OsWindow window = stack.get(i);
+            if (!window.minimized && (window.contains(x, y) || window.edges(x, y) != 0)) {
+                return window;
+            }
+        }
+        return null;
     }
 
     private void boot(GuiGraphicsExtractor g) {
@@ -328,6 +405,15 @@ public final class OsScreen extends Screen {
                     g.fill(ix + 17 - step, iy + 4 + step * 2 / 3, ix + 19 - step, iy + 5 + step * 2 / 3, Draw.LINE);
                 }
             }
+            case 4 -> {
+                Draw.box(g, ix + 2, iy + 1, 16, 17, 0xFFB98B55, Draw.INK);
+                g.fill(ix + 7, iy, ix + 13, iy + 3, Draw.LINE);
+                g.fill(ix + 5, iy + 4, ix + 15, iy + 16, Draw.INK);
+                for (int line = 6; line < 13; line += 3) {
+                    g.fill(ix + 7, iy + line, ix + 13, iy + line + 1, Draw.LINE);
+                }
+                g.fill(ix + 11, iy + 12, ix + 14, iy + 15, Draw.ACCENT);
+            }
             default -> {
                 for (int unit = 0; unit < 3; unit++) {
                     Draw.box(g, ix + 2, iy + unit * 6, 16, 6, Draw.RAISED, Draw.INK);
@@ -338,32 +424,55 @@ public final class OsScreen extends Screen {
         OsWindow app = apps.get(index);
         String label = app.title.getString();
         if (font.width(label) > ICON_WIDTH) {
-            label = font.plainSubstrByWidth(label, ICON_WIDTH - 4) + ".";
+            if (OsWindow.inside(mouseX, mouseY, x, y, ICON_WIDTH, ICON_HEIGHT - 2)) {
+                tooltip = label;
+            }
+            label = font.plainSubstrByWidth(label, ICON_WIDTH - 6) + "..";
         }
         g.text(font, label, x + (ICON_WIDTH - font.width(label)) / 2, y + 23, Draw.INK, true);
     }
 
-    private int taskWidth() {
-        String who = user + "@" + host;
-        return Math.min(70, (width - font.width(who) - 12) / apps.size());
+    /** Width of each taskbar button, by app: as wide as its name, or all cut alike when they do not fit. */
+    private int[] taskWidths() {
+        int[] widths = new int[apps.size()];
+        int count = 0;
+        int total = 0;
+        for (int i = 0; i < widths.length; i++) {
+            if (apps.get(i).open) {
+                widths[i] = font.width(apps.get(i).title) + 10;
+                count++;
+                total += widths[i];
+            }
+        }
+        int room = width - font.width(user + "@" + host) - 12;
+        if (total > room) {
+            for (int i = 0; i < widths.length; i++) {
+                widths[i] = widths[i] == 0 ? 0 : room / count;
+            }
+        }
+        return widths;
     }
 
     private void taskbar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int y = height - TASKBAR;
         g.fill(0, y, width, height, Draw.DEEP);
         g.fill(0, y, width, y + 1, Draw.LINE);
-        int w = taskWidth();
+        int[] widths = taskWidths();
         int x = 2;
         OsWindow focused = top();
         for (OsWindow window : apps) {
             if (window.open) {
+                int w = widths[apps.indexOf(window)];
                 boolean over = OsWindow.inside(mouseX, mouseY, x, y + 2, w - 2, TASKBAR - 3);
                 g.fill(x, y + 2, x + w - 2, height - 1, over ? Draw.HOVER : window == focused ? Draw.RAISED : Draw.PANEL);
                 if (window == focused) {
                     g.fill(x, height - 2, x + w - 2, height - 1, Draw.ACCENT);
                 }
                 boolean badge = window == messages && messages.unread;
-                Draw.fit(g, font, window.title.getString(), x + 4, y + 5, w - 10, badge ? Draw.WARNING : Draw.INK);
+                String name = window.title.getString();
+                if (Draw.fit(g, font, name, x + 4, y + 5, w - 8, badge ? Draw.WARNING : Draw.INK) && over) {
+                    tooltip = name;
+                }
                 x += w;
             }
         }
@@ -382,10 +491,12 @@ public final class OsScreen extends Screen {
         double mx = event.x();
         double my = event.y();
         if (my >= height - TASKBAR) {
+            int[] widths = taskWidths();
             int x = 2;
             for (OsWindow window : apps) {
                 if (window.open) {
-                    if (mx >= x && mx < x + taskWidth() - 2) {
+                    int w = widths[apps.indexOf(window)];
+                    if (mx >= x && mx < x + w) {
                         if (window == top()) {
                             window.minimized = true;
                         } else {
@@ -393,53 +504,102 @@ public final class OsScreen extends Screen {
                         }
                         break;
                     }
-                    x += taskWidth();
+                    x += w;
                 }
             }
             return true;
         }
-        for (int i = stack.size() - 1; i >= 0; i--) {
-            OsWindow window = stack.get(i);
-            if (window.minimized || !window.contains(mx, my)) {
-                continue;
-            }
+        OsWindow window = at(mx, my);
+        if (window != null) {
             raise(window);
-            if (my < window.y + OsWindow.TITLE) {
-                if (mx >= window.x + window.width - 13) {
-                    closeWindow(window);
-                } else if (mx >= window.x + window.width - 25) {
+            held = window;
+            moving = false;
+            resizing = window.edges(mx, my);
+            dragX = (int) mx - window.x;
+            dragY = (int) my - window.y;
+            if (resizing == 0 && my < window.y + OsWindow.TITLE) {
+                int fromRight = window.x + window.width - (int) mx;
+                if (fromRight <= 13) {
+                    click();
+                    if (window.requestClose()) {
+                        closeWindow(window);
+                    }
+                    held = null;
+                } else if (fromRight <= 25) {
+                    click();
+                    window.toggleMaximized(width, height - TASKBAR);
+                    held = null;
+                } else if (fromRight <= 37) {
+                    click();
                     window.minimized = true;
+                    held = null;
+                } else if (doubleClick) {
+                    window.toggleMaximized(width, height - TASKBAR);
+                    held = null;
                 } else {
-                    dragging = window;
-                    dragX = (int) mx - window.x;
-                    dragY = (int) my - window.y;
+                    moving = true;
                 }
-            } else {
-                window.click(mx, my, doubleClick);
+            } else if (resizing == 0) {
+                window.click(event, doubleClick);
             }
             return true;
         }
         for (int i = 0; i < apps.size(); i++) {
             if (OsWindow.inside(mx, my, 2, 4 + i * ICON_HEIGHT, ICON_WIDTH, ICON_HEIGHT - 2)) {
+                click();
                 launch(apps.get(i));
             }
         }
         return true;
     }
 
+    private void click() {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.25F));
+    }
+
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dragging != null) {
-            dragging.x = (int) event.x() - dragX;
-            dragging.y = (int) event.y() - dragY;
-            clamp(dragging);
+        if (held == null) {
+            return true;
+        }
+        int mx = (int) event.x();
+        int my = (int) event.y();
+        int desktop = height - TASKBAR;
+        if (resizing != 0) {
+            if ((resizing & OsWindow.LEFT) != 0) {
+                int right = held.x + held.width;
+                held.x = Math.max(0, Math.min(mx, right - held.minWidth));
+                held.width = right - held.x;
+            }
+            if ((resizing & OsWindow.RIGHT) != 0) {
+                held.width = Math.max(held.minWidth, Math.min(mx + 1, width) - held.x);
+            }
+            if ((resizing & OsWindow.BOTTOM) != 0) {
+                held.height = Math.max(held.minHeight, Math.min(my + 1, desktop) - held.y);
+            }
+            clamp(held);
+        } else if (moving) {
+            if (held.maximized) {
+                // Dragging a maximised window gives it back its size under the mouse
+                if (Math.abs(my - dragY) < 4) {
+                    return true;
+                }
+                held.toggleMaximized(width, desktop);
+                dragX = held.width / 2;
+            }
+            held.x = mx - dragX;
+            held.y = my - dragY;
+            clamp(held);
+        } else {
+            held.drag(event.x(), event.y());
         }
         return true;
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        dragging = null;
+        held = null;
+        resizing = 0;
         return true;
     }
 

@@ -12,7 +12,7 @@ final class StatusWindow extends OsWindow {
     private int first;
 
     StatusWindow(OsScreen os) {
-        super(os, "status", 190, 22, 196, 164);
+        super(os, "status", 190, 22, 196, 164, 160, 120);
     }
 
     @Override
@@ -43,13 +43,13 @@ final class StatusWindow extends OsWindow {
         for (String[] row : rows) {
             switch (row[0]) {
                 case "host" -> {
-                    Draw.fit(g, font, label("host", row[1]).getString(), x + 6, at, w - 12, Draw.ACCENT);
+                    fit(label("host", row[1]).getString(), x + 6, at, w - 12, Draw.ACCENT);
                     at += 14;
                 }
                 case "files", "chars" -> {
                     long used = Long.parseLong(row[1]);
                     long max = Long.parseLong(row[2]);
-                    Draw.fit(g, font, label(row[0], used, max).getString(), x + 6, at, w - 12, Draw.INK);
+                    fit(label(row[0], used, max).getString(), x + 6, at, w - 12, Draw.INK);
                     g.fill(x + 6, at + 10, x + w - 6, at + 14, Draw.DEEP);
                     g.fill(x + 6, at + 10, x + 6 + (int) Math.min(w - 12, (w - 12) * used / max), at + 14,
                             used * 10 > max * 9 ? Draw.ERROR : Draw.ACCENT);
@@ -68,7 +68,7 @@ final class StatusWindow extends OsWindow {
                 boolean online = row[2].equals("1");
                 g.fill(x + 7, at + 2, x + 11, at + 6, online ? Draw.ACCENT : Draw.LINE);
                 String name = row[3].equals("1") ? row[1] + " (" + label("admin").getString() + ")" : row[1];
-                Draw.fit(g, font, name, x + 15, at, w - 80, online ? Draw.INK : Draw.DIM);
+                fit(name, x + 15, at, w - 80, online ? Draw.INK : Draw.DIM);
                 Component state = label(online ? "online" : "offline");
                 Draw.text(g, font, state.getString(), x + w - 6 - font.width(state), at, Draw.DIM);
                 at += 11;

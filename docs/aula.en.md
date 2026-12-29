@@ -60,11 +60,37 @@ So a single server at the end of a bench connects all its computers. If a table 
 
 ### The system
 
-Computers keep nothing: the files live in the server, and everyone on the same server sees the same. You get an account automatically, with no password, and your own `/home/<user>` folder. Whoever places the server administers it and may use `sudo`.
+Computers keep nothing: the files live in the server, and everyone on the same server sees the same. You get an account automatically, with no password, and your own `/home/<user>` folder.
 
-- **Terminal:** type `help` for the commands. It has pipes (`|`) and redirections (`>`, `>>`).
-- **Files** and **Editor:** the editor warns you if someone else changes the file you have open. `/srv/compartido` belongs to everyone.
+Whoever places the server first administers it: they may use `sudo` and start in the `profesores` (teachers) group. Everyone else starts in `alumnos` (students). The administrator changes groups with `sudo usermod -aG profesores ana` (add) and `-rG` (remove).
+
+- **Terminal:** `help` lists the commands and `man <command>` explains each one. `Tab` completes, the arrows repeat, and you can chain with `|`, `;`, `&&` and `||`. Copy and paste with `Ctrl+Shift+C` and `Ctrl+Shift+V`.
+- **Files:** rename, copy, move and delete (it asks first).
+- **Editor:** selection, copy, paste, undo (`Ctrl+Z`) and save (`Ctrl+S`). It warns you before losing changes and when someone else changes the file. `/srv/compartido` belongs to everyone.
 - **Messages:** write to whoever is logged in (`write`, `wall`) or leave them mail (`mail`).
+- **Tasks:** the class assignments (see below).
 - **Server:** who is logged in and how much space is left.
 
-When you break the server, the files **travel with it** and are still there when you place it again. It holds 64,000 characters in all, and 8192 per file.
+Windows can be moved, resized by dragging their sides or bottom corners, minimised and maximised (also by double-clicking the title). If you turn the computer off and on again, they are as you left them until you leave the world.
+
+### Tasks
+
+1. A teacher presses **New task** and writes a title, a statement and, optionally, the last day (a world day number).
+2. Each student opens the task, types the name of their file and presses **Hand in**. A copy is kept; they may hand in again until the deadline passes or it is graded.
+3. The teacher picks a student, **opens** the submission and grades it from 0 to 10, with a comment.
+4. The student sees the grade and gets a notice and a mail.
+
+Students only see their own work, and nobody edits grades by hand, not even with `sudo`. From the terminal:
+
+```
+task add -d 9 "Practice 1" "Hand in a script"
+submit 1 practice.sh
+grade 1 ana 8.5 Well done
+tasks 1
+```
+
+### If you break the server
+
+The item remembers its disk: place it again and everything is back, with the same administrator. If the item is destroyed or despawns, the files cannot be recovered.
+
+It holds 64,000 characters of files (8192 per file) and 20 tasks. A world can have 256 servers with a disk.

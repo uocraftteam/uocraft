@@ -5,16 +5,20 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.function.BiConsumer;
 
 /**
  * The files of one server, kept only in memory: nothing here ever touches the real disk.
  * <p>
- * Permissions work like Unix where every user has a group of their own: the owner gets the first triad of the
- * mode and everyone else the last one. The user "root" may do anything.
+ * Permissions work like Unix: the owner gets the first triad of the mode, the members of the group of the file the
+ * second and everyone else the last. Every user has a group of their own name. The user "root" may do anything,
+ * except change what the system manages by itself in {@link #MANAGED}.
  */
 public final class FileSystem {
     public static final String ROOT = "root";
+    /** Where the tasks of the class live: everybody sees it as read only. */
+    public static final String MANAGED = "/var/tasks";
     static final int STICKY = 01000;
     private static final int R = 4;
     private static final int W = 2;
@@ -24,6 +28,13 @@ public final class FileSystem {
     private long revision;
     /** Game time stamped on whatever changes. */
     private long now;
+
+    /** Whether a user belongs to a group other than their own. */
+    private BiPredicate<String, String> members = (user, group) -> false;
+
+    void setMembers(BiPredicate<String, String> members) {
+        this.members = members;
+    }
 
     public long revision() {
         return revision;
@@ -64,11 +75,12 @@ public final class FileSystem {
         return directory.equals("/") ? "/" + name : directory + "/" + name;
     }
 
-    private static boolean allowed(String user, Node node, int bits) {
+    private boolean allowed(String user, Node node, int bits) {
         if (user.equals(ROOT)) {
             return true;
         }
-        int granted = user.equals(node.owner) ? node.mode >> 6 : node.mode;
+        int granted = user.equals(node.owner) ? node.mode >> 6
+                : user.equals(node.group) || members.test(user, node.group) ? node.mode >> 3 : node.mode;
         return (granted & bits) == bits;
     }
 
@@ -131,6 +143,7 @@ public final class FileSystem {
     // ---- changes ----
 
     public void write(String user, String path, String content, boolean append) throws OsException {
+        checkManaged(path);
         Node node = find(user, path);
         if (node == null) {
             checkContent(content.length(), content.length());
@@ -164,6 +177,7 @@ public final class FileSystem {
 
     /** Creates an empty file, or just updates the time of an existing one. */
     public void touch(String user, String path) throws OsException {
+        checkManaged(path);
         Node node = find(user, path);
         if (node == null) {
             create(user, path, false, 0644);
@@ -175,7 +189,14 @@ public final class FileSystem {
         }
     }
 
+    private static void checkManaged(String path) throws OsException {
+        if (inside(path, MANAGED)) {
+            throw new OsException("Read-only file system");
+        }
+    }
+
     private Node create(String user, String path, boolean directory, int mode) throws OsException {
+        checkManaged(path);
         if (path.equals("/")) {
             throw new OsException("File exists");
         }
@@ -224,7 +245,7 @@ public final class FileSystem {
     }
 
     /** Whether {@code user} may take {@code name} out of {@code parent}. */
-    private static void checkUnlink(String user, Node parent, Node child) throws OsException {
+    private void checkUnlink(String user, Node parent, Node child) throws OsException {
         if (!allowed(user, parent, W | X)) {
             throw new OsException("Permission denied");
         }
@@ -234,7 +255,7 @@ public final class FileSystem {
     }
 
     /** Everything below a directory must be removable before any of it goes. */
-    private static void checkTree(String user, Node directory) throws OsException {
+    private void checkTree(String user, Node directory) throws OsException {
         for (Node child : directory.children.values()) {
             checkUnlink(user, directory, child);
             if (child.children != null) {
@@ -249,6 +270,9 @@ public final class FileSystem {
     public void remove(String user, String path, boolean recursive) throws OsException {
         if (path.equals("/")) {
             throw new OsException("Permission denied");
+        }
+        if (inside(path, MANAGED) || inside(MANAGED, path)) {
+            throw new OsException("Read-only file system");
         }
         Node node = get(user, path);
         Node parent = get(user, parentOf(path));
@@ -277,6 +301,9 @@ public final class FileSystem {
         }
         if (inside(to, from)) {
             throw new OsException("Cannot move a directory into itself");
+        }
+        if (inside(MANAGED, from) || inside(from, MANAGED) || inside(to, MANAGED)) {
+            throw new OsException("Read-only file system");
         }
         Node source = get(user, parentOf(from));
         Node target = get(user, parentOf(to));
@@ -344,6 +371,7 @@ public final class FileSystem {
     }
 
     public void chmod(String user, String path, int mode) throws OsException {
+        checkManaged(path);
         Node node = get(user, path);
         if (!user.equals(ROOT) && !user.equals(node.owner)) {
             throw new OsException("Operation not permitted");
@@ -353,11 +381,24 @@ public final class FileSystem {
     }
 
     public void chown(String user, String path, String owner) throws OsException {
+        checkManaged(path);
         Node node = get(user, path);
         if (!user.equals(ROOT)) {
             throw new OsException("Operation not permitted");
         }
         node.owner = owner;
+        touched(node);
+    }
+
+    /** As in Unix, the owner may only hand the file to a group they belong to. */
+    public void chgrp(String user, String path, String group) throws OsException {
+        checkManaged(path);
+        Node node = get(user, path);
+        if (!user.equals(ROOT)
+                && !(user.equals(node.owner) && (user.equals(group) || members.test(user, group)))) {
+            throw new OsException("Operation not permitted");
+        }
+        node.group = group;
         touched(node);
     }
 
@@ -385,6 +426,31 @@ public final class FileSystem {
         }
     }
 
+    /** Writes a file the system manages, whatever its permissions say. */
+    void put(String path, String group, int mode, String content) {
+        Node node = ensure(path, false, ROOT, mode);
+        node.group = group;
+        node.content = content;
+        touched(node);
+    }
+
+    /** A directory the system manages. */
+    void putDirectory(String path, String group, int mode) {
+        Node node = ensure(path, true, ROOT, mode);
+        if (!node.group.equals(group) || node.mode != mode) {
+            node.group = group;
+            node.mode = mode;
+            touched(node);
+        }
+    }
+
+    void delete(String path) {
+        Node parent = find(ROOT, parentOf(path));
+        if (parent != null && parent.children != null && parent.children.remove(nameOf(path)) != null) {
+            touched(parent);
+        }
+    }
+
     /** Delivers to a mailbox, which the sender cannot write by themselves. */
     void deliver(String path, String owner, String text) throws OsException {
         Node node = ensure(path, false, owner, 0600);
@@ -398,15 +464,22 @@ public final class FileSystem {
 
     // ---- totals and saving ----
 
+    /** Files and directories of the users; what the system manages has its own limits. */
     public int count() {
         int[] count = {0};
-        walk((path, node) -> count[0]++);
+        walk((path, node) -> count[0] += inside(path, MANAGED) ? 0 : 1);
         return count[0];
     }
 
     public int usedChars() {
         int[] used = {0};
-        walk((path, node) -> used[0] += node.content.length());
+        walk((path, node) -> used[0] += inside(path, MANAGED) ? 0 : node.content.length());
+        return used[0];
+    }
+
+    int managedChars() {
+        int[] used = {0};
+        walk((path, node) -> used[0] += inside(path, MANAGED) ? node.content.length() : 0);
         return used[0];
     }
 
@@ -426,13 +499,15 @@ public final class FileSystem {
     }
 
     /** Puts back a saved node; its parent was restored before. */
-    void restore(String path, boolean directory, String owner, int mode, long time, long nodeRevision, String content) {
+    void restore(String path, boolean directory, String owner, String group, int mode, long time, long nodeRevision,
+                 String content) {
         Node parent = find(ROOT, parentOf(path));
         if (parent == null || parent.children == null || nameOf(path).isEmpty()) {
             return;
         }
         Node node = new Node(directory, owner, mode, time, nodeRevision);
         node.content = content;
+        node.group = group.isEmpty() ? owner : group;
         parent.children.put(nameOf(path), node);
         revision = Math.max(revision, nodeRevision);
     }

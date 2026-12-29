@@ -4,19 +4,60 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** The whole system of one server: its accounts and files. */
 public final class ServerSystem {
     public static final String SHARED = "/srv/compartido";
+    public static final String TEACHERS = "profesores";
+    public static final String STUDENTS = "alumnos";
+    /** The only groups with members; besides them each user has a group of their own name. */
+    public static final List<String> GROUPS = List.of(TEACHERS, STUDENTS);
 
     private final FileSystem files = new FileSystem();
     private final Map<UUID, String> users = new LinkedHashMap<>();
+    private final Set<DiskData.Member> members = new LinkedHashSet<>();
     @Nullable
     private UUID admin;
+
+    public ServerSystem() {
+        files.setMembers(this::inGroup);
+    }
+
+    public boolean inGroup(String user, String group) {
+        return members.contains(new DiskData.Member(user, group));
+    }
+
+    public void setMember(String user, String group, boolean member) {
+        DiskData.Member entry = new DiskData.Member(user, group);
+        if (member ? members.add(entry) : members.remove(entry)) {
+            writeGroups();
+        }
+    }
+
+    /** The groups of a user, their own first. */
+    public List<String> groupsOf(String user) {
+        List<String> groups = new ArrayList<>();
+        groups.add(user);
+        GROUPS.stream().filter(group -> inGroup(user, group)).forEach(groups::add);
+        return groups;
+    }
+
+    /** Also how a change of membership reaches the open windows: it is a change of a file. */
+    private void writeGroups() {
+        StringBuilder text = new StringBuilder();
+        for (String group : GROUPS) {
+            text.append(group).append(":x:").append(String.join(",",
+                    users.values().stream().filter(user -> inGroup(user, group)).toList())).append('\n');
+        }
+        files.install("/etc/group", text.toString());
+    }
 
     public FileSystem files() {
         return files;
@@ -57,7 +98,8 @@ public final class ServerSystem {
     public String login(UUID player, String playerName, String hostname) throws OsException {
         layout(hostname);
         String name = users.get(player);
-        if (name == null) {
+        boolean newAccount = name == null;
+        if (newAccount) {
             if (users.size() >= OsLimits.MAX_USERS) {
                 throw new OsException("Too many users");
             }
@@ -65,6 +107,11 @@ public final class ServerSystem {
             users.put(player, name);
         }
         claim(player);
+        if (newAccount) {
+            // The administrator starts as the teacher and everyone else as a student
+            members.add(new DiskData.Member(name, player.equals(admin) ? TEACHERS : STUDENTS));
+        }
+        writeGroups();
         if (files.find(FileSystem.ROOT, home(name)) == null) {
             files.ensure(home(name), true, name, 0755);
         }
@@ -87,6 +134,7 @@ public final class ServerSystem {
         files.ensure("/tmp", true, FileSystem.ROOT, 01777);
         files.ensure("/var/mail", true, FileSystem.ROOT, 0755);
         files.ensure(SHARED, true, FileSystem.ROOT, 01777);
+        files.putDirectory(FileSystem.MANAGED, TEACHERS, 0755);
         files.install("/etc/hostname", hostname + "\n");
         if (fresh) {
             files.install("/etc/motd", "Welcome to " + hostname + "! Type 'help' for the commands.\n"
@@ -104,7 +152,8 @@ public final class ServerSystem {
         String base = clean.isEmpty() || !Character.isLetter(clean.charAt(0)) ? "u" + clean : clean.toString();
         base = base.substring(0, Math.min(base.length(), OsLimits.MAX_USERNAME - 2));
         String name = base;
-        for (int i = 2; users.containsValue(name) || name.equals(FileSystem.ROOT) || name.equals("all"); i++) {
+        for (int i = 2; users.containsValue(name) || name.equals(FileSystem.ROOT) || name.equals("all")
+                || GROUPS.contains(name); i++) {
             name = base + i;
         }
         return name;
@@ -124,8 +173,9 @@ public final class ServerSystem {
                 .map(e -> new DiskData.User(e.getKey().toString(), e.getValue())).toList();
         List<DiskData.Entry> entries = new ArrayList<>();
         files.walk((path, node) -> entries.add(new DiskData.Entry(path, node.isDirectory(), node.owner, node.mode,
-                node.time, node.revision, node.content)));
-        return new DiskData(admin == null ? "" : admin.toString(), files.revision(), savedUsers, List.copyOf(entries));
+                node.time, node.revision, node.content, node.group)));
+        return new DiskData(admin == null ? "" : admin.toString(), files.revision(), savedUsers, List.copyOf(entries),
+                Optional.of(List.copyOf(members)));
     }
 
     public static ServerSystem load(DiskData data) {
@@ -138,9 +188,17 @@ public final class ServerSystem {
             }
         }
         for (DiskData.Entry e : data.entries()) {
-            system.files.restore(e.path(), e.directory(), e.owner(), e.mode(), e.time(), e.revision(), e.content());
+            system.files.restore(e.path(), e.directory(), e.owner(), e.group(), e.mode(), e.time(), e.revision(),
+                    e.content());
         }
         system.files.restoreRevision(data.revision());
+        if (data.groups().isPresent()) {
+            system.members.addAll(data.groups().get());
+        } else {
+            // Saved before there were groups: hand them out as for new accounts
+            system.users.forEach((id, name) -> system.members.add(
+                    new DiskData.Member(name, id.equals(system.admin) ? TEACHERS : STUDENTS)));
+        }
         return system;
     }
 

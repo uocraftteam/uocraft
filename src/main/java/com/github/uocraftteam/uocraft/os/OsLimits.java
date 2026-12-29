@@ -24,6 +24,18 @@ public final class OsLimits {
     /** Characters in a message sent with write, wall or mail from the windows. */
     public static final int MAX_MESSAGE = 200;
 
+    /** Tables looked at on each side of a computer to find the server of its row. */
+    public static final int MAX_ROW = 256;
+    /** Server disks a world keeps. When full no new one is made; none is ever deleted. */
+    public static final int MAX_DISKS = 256;
+
+    public static final int MAX_TASKS = 20;
+    public static final int MAX_TASK_TITLE = 40;
+    public static final int MAX_STATEMENT = 1000;
+    public static final int MAX_COMMENT = 200;
+    /** Characters of all statements, submissions and grades of a server, apart from the files. */
+    public static final int MAX_TASK_CHARS = 96 * 1024;
+
     /** Requests one player can send per second. */
     public static final int MAX_REQUESTS_PER_SECOND = 40;
 

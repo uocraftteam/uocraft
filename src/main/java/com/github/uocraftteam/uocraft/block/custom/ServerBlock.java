@@ -27,8 +27,7 @@ public final class ServerBlock extends Block implements EntityBlock {
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by, ItemStack stack) {
         if (!level.isClientSide() && by instanceof Player player
                 && level.getBlockEntity(pos) instanceof ServerBlockEntity server) {
-            server.system().claim(player.getUUID());
-            server.setChanged();
+            server.claim(player.getUUID());
         }
     }
 

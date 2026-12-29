@@ -16,6 +16,7 @@ final class Draw {
     static final int ACCENT_DARK = 0xFF1C6B5A;
     static final int WARNING = 0xFFF2C14E;
     static final int ERROR = 0xFFFF7B72;
+    static final int SELECTION = 0xFF2F5D8A;
 
     /** Width and height of a character of the fixed width grid. */
     static final int CELL = 6;
@@ -28,12 +29,12 @@ final class Draw {
         g.text(font, text, x, y, color, false);
     }
 
-    /** Text cut with dots when it does not fit. */
-    static void fit(GuiGraphicsExtractor g, Font font, String text, int x, int y, int width, int color) {
-        if (font.width(text) > width) {
-            text = font.plainSubstrByWidth(text, Math.max(0, width - font.width(".."))) + "..";
-        }
-        text(g, font, text, x, y, color);
+    /** Text cut with dots when it does not fit; true if it had to be. */
+    static boolean fit(GuiGraphicsExtractor g, Font font, String text, int x, int y, int width, int color) {
+        boolean cut = font.width(text) > width;
+        text(g, font, cut ? font.plainSubstrByWidth(text, Math.max(0, width - font.width(".."))) + ".." : text,
+                x, y, color);
+        return cut;
     }
 
     /** Text on a fixed width grid, so that columns line up. */
