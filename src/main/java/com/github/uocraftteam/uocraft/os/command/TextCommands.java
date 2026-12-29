@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 
@@ -33,6 +34,10 @@ final class TextCommands {
         Commands.stateful("head", () -> new Head());
         Commands.stateful("tail", () -> new Tail());
         Commands.stateful("seq", Sequence::new);
+        Commands.stateful("sort", Sort::new);
+        Commands.stateful("uniq", Unique::new);
+        Commands.stateful("cut", Cut::new);
+        Commands.stateful("tr", Translate::new);
     }
 
     /** A command that goes through its files, or its input, one line at a time. */
@@ -264,6 +269,213 @@ final class TextCommands {
         int end(Context context) {
             last.forEach(context::print);
             return 0;
+        }
+    }
+
+    private static final class Sort extends Filter {
+        /** Lines kept to be sorted. */
+        private static final int MAX_LINES = 2048;
+        private final List<String> lines = new ArrayList<>();
+        private int size;
+        private int printed;
+
+        Sort() {
+            super("rnu", 0);
+        }
+
+        @Override
+        void line(Context context, String line) {
+            size += line.length();
+            if (lines.size() >= MAX_LINES || size > Limits.MAX_FILE_SIZE * 4) {
+                throw new ShellError("sort: input too large");
+            }
+            lines.add(line);
+        }
+
+        private static double number(String line) {
+            String text = line.strip();
+            int end = 0;
+            while (end < text.length() && (Character.isDigit(text.charAt(end)) || end == 0 && text.charAt(end) == '-')) {
+                end++;
+            }
+            try {
+                return Double.parseDouble(text.substring(0, end));
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+
+        @Override
+        int end(Context context) {
+            if (printed == 0) {
+                Comparator<String> order = options.has('n')
+                        ? Comparator.<String>comparingDouble(Sort::number).thenComparing(Comparator.naturalOrder())
+                        : Comparator.naturalOrder();
+                lines.sort(options.has('r') ? order.reversed() : order);
+                context.task().charge(size / 64);
+                if (options.has('u')) {
+                    List<String> distinct = lines.stream().distinct().toList();
+                    lines.clear();
+                    lines.addAll(distinct);
+                }
+            }
+            lines.forEach(context::print);
+            printed++;
+            return 0;
+        }
+    }
+
+    private static final class Unique extends Filter {
+        private @Nullable String previous;
+        private int count;
+
+        Unique() {
+            super("c", 0);
+        }
+
+        @Override
+        void line(Context context, String line) {
+            if (line.equals(previous)) {
+                count++;
+                return;
+            }
+            flush(context);
+            previous = line;
+            count = 1;
+        }
+
+        private void flush(Context context) {
+            if (previous != null) {
+                context.print(options.has('c') ? count + " " + previous : previous);
+            }
+        }
+
+        @Override
+        int end(Context context) {
+            flush(context);
+            return 0;
+        }
+    }
+
+    /** {@code cut -f N [-d c]} or {@code cut -c N[-M]}. */
+    private static final class Cut extends Filter {
+        private char delimiter = '\t';
+        private int field;
+        private int from;
+        private int to;
+
+        Cut() {
+            super("", 0);
+        }
+
+        @Override
+        Options parse(Context context) {
+            List<String> arguments = new ArrayList<>(context.arguments());
+            while (!arguments.isEmpty() && arguments.getFirst().length() >= 2 && arguments.getFirst().startsWith("-")) {
+                String flag = arguments.removeFirst();
+                String value = flag.length() > 2 ? flag.substring(2) : arguments.isEmpty() ? "" : arguments.removeFirst();
+                try {
+                    switch (flag.charAt(1)) {
+                        case 'd' -> {
+                            if (value.length() != 1) {
+                                throw new ShellError("cut: the delimiter must be one character");
+                            }
+                            delimiter = value.charAt(0);
+                        }
+                        case 'f' -> field = Integer.parseInt(value);
+                        case 'c' -> {
+                            int dash = value.indexOf('-');
+                            from = Integer.parseInt(dash < 0 ? value : value.substring(0, dash));
+                            to = dash < 0 ? from : dash == value.length() - 1 ? Integer.MAX_VALUE
+                                    : Integer.parseInt(value.substring(dash + 1));
+                        }
+                        default -> throw new ShellError("cut: invalid option");
+                    }
+                } catch (NumberFormatException e) {
+                    throw new ShellError("cut: invalid number: '" + value + "'");
+                }
+            }
+            if (field < 1 && from < 1) {
+                throw new ShellError("usage: cut -f N [-d c] | cut -c N-M");
+            }
+            return new Options("", arguments);
+        }
+
+        @Override
+        void line(Context context, String line) {
+            if (from > 0) {
+                int start = Math.min(from - 1, line.length());
+                context.print(line.substring(start, Math.clamp(to, start, line.length())));
+                return;
+            }
+            if (line.indexOf(delimiter) < 0) {
+                context.print(line);
+                return;
+            }
+            int start = 0;
+            for (int i = 1; i < field; i++) {
+                int next = line.indexOf(delimiter, start);
+                if (next < 0) {
+                    context.print("");
+                    return;
+                }
+                start = next + 1;
+            }
+            int end = line.indexOf(delimiter, start);
+            context.print(line.substring(start, end < 0 ? line.length() : end));
+        }
+    }
+
+    /** {@code tr set1 set2} or {@code tr -d set1}. */
+    private static final class Translate extends Filter {
+        private String from = "";
+        private String to = "";
+
+        Translate() {
+            super("d", 0);
+        }
+
+        private static String expand(String set) {
+            StringBuilder expanded = new StringBuilder();
+            for (int i = 0; i < set.length() && expanded.length() < 256; i++) {
+                if (i + 2 < set.length() && set.charAt(i + 1) == '-') {
+                    for (int c = set.charAt(i); c <= set.charAt(i + 2) && expanded.length() < 256; c++) {
+                        expanded.append((char) c);
+                    }
+                    i += 2;
+                } else {
+                    expanded.append(set.charAt(i));
+                }
+            }
+            return expanded.toString();
+        }
+
+        @Override
+        Options parse(Context context) {
+            Options parsed = super.parse(context);
+            if (parsed.operands().size() != (parsed.has('d') ? 1 : 2)) {
+                throw new ShellError("usage: tr [-d] set1 [set2]");
+            }
+            from = expand(parsed.operands().getFirst());
+            to = parsed.has('d') ? "" : expand(parsed.operands().getLast());
+            if (!parsed.has('d') && to.isEmpty()) {
+                throw new ShellError("tr: the second set is empty");
+            }
+            return new Options(parsed.flags(), new ArrayList<>());
+        }
+
+        @Override
+        void line(Context context, String line) {
+            StringBuilder result = new StringBuilder(line.length());
+            for (int i = 0; i < line.length(); i++) {
+                int index = from.indexOf(line.charAt(i));
+                if (index < 0) {
+                    result.append(line.charAt(i));
+                } else if (!options.has('d')) {
+                    result.append(to.charAt(Math.min(index, to.length() - 1)));
+                }
+            }
+            context.print(result.toString());
         }
     }
 

@@ -23,7 +23,7 @@ final class Lexer {
     }
 
     private static final String METACHARACTERS = " \t\r\n;&|()<>";
-    private static final String[] OPERATORS = {"&&", "||", ">>", ">&2", ";", "&", "|", "(", ")", "<", ">", "\n"};
+    private static final String[] OPERATORS = {"&&", "||", ">>", ">&2", ";;", ";", "&", "|", "(", ")", "<", ">", "\n"};
 
     final String source;
     private int position;
@@ -36,8 +36,22 @@ final class Lexer {
 
     void enter() {
         if (++depth > Limits.MAX_NESTING) {
-            throw new ParseException("nesting too deep", false);
+            throw error("nesting too deep", false);
         }
+    }
+
+    int line(int index) {
+        int line = 1;
+        for (int i = 0; i < Math.min(index, source.length()); i++) {
+            if (source.charAt(i) == '\n') {
+                line++;
+            }
+        }
+        return line;
+    }
+
+    private ParseException error(String message, boolean incomplete) {
+        return new ParseException(message, incomplete, line(position));
     }
 
     private boolean at(String text) {
@@ -103,7 +117,7 @@ final class Lexer {
                     flush(parts, text, false);
                     int end = source.indexOf('\'', position + 1);
                     if (end < 0) {
-                        throw new ParseException("unterminated quoted string", true);
+                        throw new ParseException("unterminated quoted string", true, line(position));
                     }
                     parts.add(new Word.Text(source.substring(position + 1, end), true));
                     position = end + 1;
@@ -116,7 +130,7 @@ final class Lexer {
                 case '\\' -> {
                     flush(parts, text, false);
                     if (position + 1 >= source.length()) {
-                        throw new ParseException("unexpected end of file", true);
+                        throw error("unexpected end of file", true);
                     }
                     char escaped = source.charAt(position + 1);
                     if (escaped != '\n') {
@@ -128,7 +142,7 @@ final class Lexer {
                     flush(parts, text, false);
                     dollar(parts, false);
                 }
-                case '`' -> throw new ParseException("backquotes are not supported, use $(...)", false);
+                case '`' -> throw error("backquotes are not supported, use $(...)", false);
                 default -> {
                     text.append(c);
                     position++;
@@ -143,10 +157,11 @@ final class Lexer {
     private void quoted(List<Word.Part> parts, char closing) {
         StringBuilder text = new StringBuilder();
         boolean empty = true;
+        int opened = line(position);
         while (true) {
             int c = peek();
             if (c < 0) {
-                throw new ParseException("unterminated quoted string", true);
+                throw new ParseException("unterminated quoted string", true, opened);
             }
             if (c == closing) {
                 position++;
@@ -219,7 +234,7 @@ final class Lexer {
                 depth--;
             }
             if (peek() != '}') {
-                throw new ParseException("bad substitution", peek() < 0);
+                throw error("bad substitution", peek() < 0);
             }
             position++;
             parts.add(new Word.Variable(name, quoted, fallback));
@@ -235,7 +250,7 @@ final class Lexer {
     private String special() {
         int c = peek();
         if (c < 0 || "?#$!@*0123456789".indexOf(c) < 0) {
-            throw new ParseException("bad substitution", c < 0);
+            throw error("bad substitution", c < 0);
         }
         position++;
         return String.valueOf((char) c);
@@ -250,11 +265,11 @@ final class Lexer {
         while (true) {
             int c = peek();
             if (c < 0) {
-                throw new ParseException("missing '))'", true);
+                throw error("missing '))'", true);
             }
             if (c == ')' && open == 0) {
                 if (!at("))")) {
-                    throw new ParseException("missing '))'", position + 1 >= source.length());
+                    throw error("missing '))'", position + 1 >= source.length());
                 }
                 position += 2;
                 break;

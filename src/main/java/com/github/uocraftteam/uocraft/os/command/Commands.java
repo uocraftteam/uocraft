@@ -2,9 +2,11 @@ package com.github.uocraftteam.uocraft.os.command;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** Every built in command. */
@@ -17,6 +19,8 @@ public final class Commands {
         ShellCommands.register();
         ProcessCommands.register();
         DeviceCommands.register();
+        PackageCommands.register();
+        add("man", Manual::show);
         add("help", context -> {
             help(context);
             return 0;
@@ -41,20 +45,27 @@ public final class Commands {
         return factory == null ? null : factory.get();
     }
 
+    public static Set<String> names() {
+        return Collections.unmodifiableSet(COMMANDS.keySet());
+    }
+
     private static void help(Context context) {
         for (String line : List.of(
-                "Files:     ls cd pwd cat mkdir rmdir touch rm cp mv",
-                "Text:      echo grep wc head tail seq",
+                "Files:     ls cd pwd cat mkdir rmdir touch rm cp mv find",
+                "Text:      echo grep wc head tail seq sort uniq cut tr",
                 "Shell:     read test [ export unset shift source sh exit",
-                "           if while until for $(cmd) $((1+1)) | > >> < &",
+                "           if while until for case | > >> < & ; && ||",
+                "           name() { ...; }  local  return  $(cmd)  $((1+1))",
                 "Processes: ps jobs kill wait sleep reboot",
                 "Network:   send <host|all> <port> <text>",
                 "           recv [-s] [-t secs] <port>   hosts",
-                "Redstone:  redstone get <side>",
-                "           redstone set <side> <0-15>",
-                "Other:     whoami hostname date history clear",
+                "Programs:  pkg list|publish|install|remove",
+                "Devices:   redstone get|set <side> [0-15]",
+                "           sensor [name]   beep [tone]",
+                "Schedule:  /etc/crontab",
+                "Other:     man whoami hostname date history clear",
                 "Examples:  ls /usr/share/examples",
-                "Ctrl+C stops the running command, Ctrl+D ends input.")) {
+                "Tab completes, Ctrl+C stops, Ctrl+D ends input.")) {
             context.print(line);
         }
     }

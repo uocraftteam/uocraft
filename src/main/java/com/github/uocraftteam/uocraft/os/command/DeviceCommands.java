@@ -28,6 +28,45 @@ final class DeviceCommands {
         Commands.add("send", DeviceCommands::send);
         Commands.stateful("recv", Receive::new);
         Commands.stateful("redstone", Redstone::new);
+        Commands.add("sensor", DeviceCommands::sensor);
+        Commands.add("beep", DeviceCommands::beep);
+    }
+
+    private static int sensor(Context context) {
+        List<String> names = List.of("hour", "time", "weather", "light", "players");
+        List<String> arguments = context.arguments();
+        context.task().charge(10);
+        if (arguments.isEmpty()) {
+            names.forEach(name -> context.print(name + " " + context.host().sensor(name)));
+            return 0;
+        }
+        String value = names.contains(arguments.getFirst()) ? context.host().sensor(arguments.getFirst()) : null;
+        if (value == null) {
+            context.error("usage: sensor [hour|time|weather|light|players]");
+            return 2;
+        }
+        context.print(value);
+        return 0;
+    }
+
+    private static int beep(Context context) {
+        int tone = 12;
+        if (!context.arguments().isEmpty()) {
+            try {
+                tone = Integer.parseInt(context.arguments().getFirst());
+            } catch (NumberFormatException e) {
+                tone = -1;
+            }
+            if (tone < 0 || tone > 24) {
+                context.error("the tone goes from 0 to 24");
+                return 1;
+            }
+        }
+        if (!context.host().beep(tone)) {
+            return Command.WAIT;
+        }
+        context.task().charge(25);
+        return 0;
     }
 
     private static int hostname(Context context) {

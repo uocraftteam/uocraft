@@ -12,6 +12,10 @@ final class ShellFrame extends Frame {
     private final StringBuilder pending = new StringBuilder();
     private boolean prompted;
 
+    boolean atPrompt() {
+        return prompted && pending.isEmpty();
+    }
+
     ShellFrame(ShellState state, Terminal terminal) {
         super(state, new Io(terminal, terminal, terminal));
         this.terminal = terminal;

@@ -29,6 +29,18 @@ public record ComputerActionPayload(BlockPos pos, Action action, int number, Str
         DELETE,
         RUN,
         KILL,
+        /** Tab in the terminal {@code number}: {@code text} is the line. */
+        COMPLETE,
+        /** {@code text} is the path, {@code content} the new one. */
+        MOVE,
+        COPY,
+        PACKAGES,
+        /** {@code text} is the script, {@code content} the description. */
+        PUBLISH,
+        INSTALL,
+        UNPUBLISH,
+        /** Clears the screen of the terminal {@code number}. */
+        CLEAR,
         /** The player closed the screen. */
         CLOSE
     }

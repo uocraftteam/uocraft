@@ -4,7 +4,9 @@ import com.github.uocraftteam.uocraft.os.shell.Node;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The frames that run compound commands. */
 final class Frames {
@@ -22,6 +24,8 @@ final class Frames {
             case Node.For loop -> new ForFrame(state, io, loop);
             case Node.Group group -> group.subshell() ? new SubshellFrame(state, io, group.body()) : of(group.body(), state, io);
             case Node.Redirected redirected -> new RedirectedFrame(state, io, redirected);
+            case Node.Case choice -> new CaseFrame(state, io, choice);
+            case Node.Function function -> new DefineFrame(state, io, function);
         };
     }
 
@@ -167,6 +171,126 @@ final class Frames {
                 task.finish(0);
             }
             return 1;
+        }
+    }
+
+    private static final class DefineFrame extends Frame {
+        private final Node.Function function;
+
+        DefineFrame(ShellState state, Io io, Node.Function function) {
+            super(state, io);
+            this.function = function;
+        }
+
+        @Override
+        int step(Kernel kernel, Task task) {
+            state.define(function.name(), function.body());
+            task.finish(0);
+            return 1;
+        }
+    }
+
+    private static final class CaseFrame extends Frame {
+        private final Node.Case node;
+        private @Nullable List<List<String>> words;
+        private boolean expanding;
+        private boolean running;
+
+        CaseFrame(ShellState state, Io io, Node.Case node) {
+            super(state, io);
+            this.node = node;
+        }
+
+        @Override
+        int step(Kernel kernel, Task task) {
+            if (running) {
+                task.finish(state.status);
+                return 1;
+            }
+            if (!expanding) {
+                expanding = true;
+                List<Expander.Item> items = new ArrayList<>();
+                items.add(new Expander.Item(node.subject(), false));
+                node.arms().forEach(arm -> arm.patterns()
+                        .forEach(pattern -> items.add(new Expander.Item(pattern, false, true))));
+                task.push(new Expander(state, io, items, results -> words = results));
+                return 1;
+            }
+            running = true;
+            String subject = words.getFirst().getFirst();
+            int next = 1;
+            for (Node.Arm arm : node.arms()) {
+                boolean matches = false;
+                for (int i = 0; i < arm.patterns().size(); i++) {
+                    matches |= Glob.matches(words.get(next++).getFirst(), subject);
+                }
+                if (matches) {
+                    state.status = 0;
+                    task.push(of(arm.body(), state, io));
+                    return 1 + subject.length() / 64;
+                }
+            }
+            task.finish(0);
+            return 1;
+        }
+    }
+
+    /** A call to a function: it runs in the same shell, with its own parameters and local variables. */
+    static final class FunctionFrame extends Frame {
+        private final Node body;
+        private final List<String> arguments;
+        private final Map<String, @Nullable String> locals = new HashMap<>();
+        private @Nullable List<String> callerParameters;
+        /** Set by {@code return}. */
+        @Nullable Integer returned;
+
+        FunctionFrame(ShellState state, Io io, Node body, List<String> arguments) {
+            super(state, io);
+            this.body = body;
+            this.arguments = arguments;
+        }
+
+        @Override
+        int step(Kernel kernel, Task task) {
+            if (callerParameters == null) {
+                callerParameters = state.parameters;
+                state.parameters = List.copyOf(arguments);
+                task.push(of(body, state, io));
+                return 2;
+            }
+            restore();
+            task.finish(returned != null ? returned : state.status);
+            return 1;
+        }
+
+        ShellState shell() {
+            return state;
+        }
+
+        /** Remembers what a variable was before it became local. */
+        void local(String name) {
+            if (!locals.containsKey(name)) {
+                locals.put(name, state.variable(name));
+            }
+        }
+
+        private void restore() {
+            locals.forEach((name, value) -> {
+                if (value == null) {
+                    state.unset(name);
+                } else {
+                    state.set(name, value);
+                }
+            });
+            locals.clear();
+            if (callerParameters != null) {
+                state.parameters = callerParameters;
+            }
+        }
+
+        @Override
+        void abort(Task task) {
+            restore();
         }
     }
 

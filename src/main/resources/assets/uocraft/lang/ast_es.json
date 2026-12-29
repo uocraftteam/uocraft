@@ -48,5 +48,21 @@
   "screen.uocraft.computer.empty_folder": "Carpeta balera",
   "screen.uocraft.computer.save_hint": "Ctrl+S guarda",
   "screen.uocraft.computer.discard": "Ensin guardar: zarra otra vegada pa escartar",
-  "screen.uocraft.computer.too_large": "El testu ye demasiao llargu pa guardalu"
+  "screen.uocraft.computer.too_large": "El testu ye demasiao llargu pa guardalu",
+  "screen.uocraft.computer.programs": "Programes",
+  "screen.uocraft.computer.rename": "Renomar",
+  "screen.uocraft.computer.copy": "Copiar",
+  "screen.uocraft.computer.cut": "Cortar",
+  "screen.uocraft.computer.paste": "Apegar",
+  "screen.uocraft.computer.delete_warning": "Calca otra vegada pa desaniciar %s",
+  "screen.uocraft.computer.leave_unsaved": "Hai cambeos ensin guardar: Escape otra vegada pa colar",
+  "screen.uocraft.computer.error_line": "Llinia %s:",
+  "screen.uocraft.computer.install": "Instalar",
+  "screen.uocraft.computer.publish": "Espublizar",
+  "screen.uocraft.computer.remove": "Retirar",
+  "screen.uocraft.computer.no_programs": "Nun hai programes espublizaos",
+  "screen.uocraft.computer.script_file": "Ficheru del script (Intro):",
+  "screen.uocraft.computer.description": "Descripción (Intro espubliza):",
+  "screen.uocraft.computer.install_hint": "Instalar copia a ~/bin; nun lo executa",
+  "screen.uocraft.computer.installed": "Instaláu: escribi %s na terminal"
 }

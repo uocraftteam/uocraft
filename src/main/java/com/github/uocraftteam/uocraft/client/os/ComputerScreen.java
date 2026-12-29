@@ -20,6 +20,15 @@ public final class ComputerScreen extends Screen {
     private @Nullable Window dragged;
     private double dragX;
     private double dragY;
+    private static final int LEFT = 1;
+    private static final int RIGHT = 2;
+    private static final int BOTTOM = 4;
+    private @Nullable Window resized;
+    private int resizing;
+    /** The window whose inside was clicked, while the button is held. */
+    private @Nullable Window pressed;
+    /** Escape with unsaved text has to be pressed twice. */
+    private boolean escapeWarned;
 
     public ComputerScreen(Desktop desktop) {
         super(Component.translatable("block.uocraft.computer"));
@@ -69,6 +78,10 @@ public final class ComputerScreen extends Screen {
         return height - Screens.MARGIN - Screens.TASKBAR_HEIGHT;
     }
 
+    private static int iconY(App app) {
+        return Screens.MARGIN + 4 + app.ordinal() * 28;
+    }
+
     private int launcherX(App app) {
         return Screens.MARGIN + 3 + app.ordinal() * 16;
     }
@@ -84,7 +97,7 @@ public final class ComputerScreen extends Screen {
         List<TaskButton> buttons = new ArrayList<>();
         int start = launcherX(App.TERMINAL) + App.values().length * 16 + 6;
         int end = width - Screens.MARGIN - statusWidth() - 6;
-        int each = ordered.isEmpty() ? 0 : Math.min(84, (end - start) / ordered.size());
+        int each = ordered.isEmpty() ? 0 : Math.clamp((end - start) / ordered.size(), 14, 84);
         for (int i = 0; i < ordered.size(); i++) {
             buttons.add(new TaskButton(ordered.get(i), start + i * each, each - 2));
         }
@@ -101,13 +114,17 @@ public final class ComputerScreen extends Screen {
         graphics.fill(0, 0, width, height, Draw.BEZEL);
         graphics.fillGradient(left, left, right, height - Screens.MARGIN, Draw.DESKTOP_TOP, Draw.DESKTOP_BOTTOM);
         for (App app : App.values()) {
-            int y = left + 4 + app.ordinal() * 28;
-            if (Draw.inside(mouseX, mouseY, left + 1, y - 2, 52, 27)) {
-                graphics.fill(left + 1, y - 2, left + 53, y + 25, 0x30FFFFFF);
+            int y = iconY(app);
+            if (Draw.inside(mouseX, mouseY, left + 1, y - 2, Screens.ICON_COLUMN, 27)) {
+                graphics.fill(left + 1, y - 2, left + 1 + Screens.ICON_COLUMN, y + 25, 0x30FFFFFF);
             }
-            Draw.icon(graphics, app, left + 21, y);
-            String label = Draw.fit(font, app.title(), 52);
-            graphics.text(font, label, left + 27 - font.width(label) / 2, y + 14, Draw.LIGHT, true);
+            Draw.icon(graphics, app, left + Screens.ICON_COLUMN / 2 - 5, y);
+            String label = Draw.fit(font, app.title(), Screens.ICON_COLUMN);
+            if (!label.equals(app.title()) && windowAt(mouseX, mouseY) == null
+                    && Draw.inside(mouseX, mouseY, left + 1, y - 2, Screens.ICON_COLUMN, 27)) {
+                graphics.setTooltipForNextFrame(font, Component.literal(app.title()), mouseX, mouseY);
+            }
+            graphics.text(font, label, left + 1 + Screens.ICON_COLUMN / 2 - font.width(label) / 2, y + 14, Draw.LIGHT, true);
         }
     }
 
@@ -126,7 +143,10 @@ public final class ComputerScreen extends Screen {
             Draw.icon(graphics, app, x + 1, y + 2);
         }
         for (TaskButton button : taskButtons()) {
-            boolean focused = !desktop.windows.isEmpty() && desktop.windows.getLast() == button.window;
+            boolean focused = desktop.focused() == button.window;
+            if (Draw.inside(mouseX, mouseY, button.x, y + 2, button.width, 12)) {
+                graphics.setTooltipForNextFrame(font, Component.literal(button.window.title()), mouseX, mouseY);
+            }
             graphics.fill(button.x, y + 2, button.x + button.width, y + 14, focused ? Draw.TITLE : 0xFF2A3342);
             Draw.icon(graphics, button.window.app, button.x + 1, y + 2);
             if (button.width >= 40) {
@@ -159,10 +179,13 @@ public final class ComputerScreen extends Screen {
         drawDesktop(graphics, mouseX, mouseY);
         Window top = windowAt(mouseX, mouseY);
         for (Window window : desktop.windows) {
+            if (window.minimized) {
+                continue;
+            }
             graphics.nextStratum();
             // Only the window under the mouse reacts to it
             boolean hovered = window == top;
-            window.draw(graphics, font, window == desktop.windows.getLast(), hovered ? mouseX : -1, hovered ? mouseY : -1);
+            window.draw(graphics, font, window == desktop.focused(), hovered ? mouseX : -1, hovered ? mouseY : -1);
         }
         graphics.nextStratum();
         drawTaskbar(graphics, mouseX, mouseY);
@@ -171,7 +194,7 @@ public final class ComputerScreen extends Screen {
             String line = Draw.fit(font, notice, width - 24);
             int x = width - Screens.MARGIN - font.width(line) - 10;
             int y = taskbarY() - 16;
-            graphics.fill(x, y, x + font.width(line) + 8, y + 13, Draw.DANGER);
+            graphics.fill(x, y, x + font.width(line) + 8, y + 13, desktop.goodNews() ? 0xFF2E8B6A : Draw.DANGER);
             graphics.text(font, line, x + 4, y + 3, Draw.LIGHT, false);
         }
     }
@@ -184,11 +207,32 @@ public final class ComputerScreen extends Screen {
     private @Nullable Window windowAt(double mouseX, double mouseY) {
         for (int i = desktop.windows.size() - 1; i >= 0; i--) {
             Window window = desktop.windows.get(i);
-            if (Draw.inside(mouseX, mouseY, window.x, window.y, window.width, window.height)) {
+            if (!window.minimized && Draw.inside(mouseX, mouseY, window.x, window.y, window.width, window.height)) {
                 return window;
             }
         }
         return null;
+    }
+
+    /** The edges of the window under the mouse that a drag would move. */
+    private static int edges(Window window, double mouseX, double mouseY) {
+        if (window.maximized || mouseY < window.y + Window.TITLE_HEIGHT) {
+            return 0;
+        }
+        boolean corner = mouseY >= window.y + window.height - 8;
+        int reach = corner ? 8 : 3;
+        int edges = 0;
+        if (mouseX < window.x + reach) {
+            edges |= LEFT;
+        }
+        if (mouseX >= window.x + window.width - reach) {
+            edges |= RIGHT;
+        }
+        // Near a side edge the bottom one reaches further, to make corners easy to catch
+        if (mouseY >= window.y + window.height - (edges != 0 ? 8 : 3)) {
+            edges |= BOTTOM;
+        }
+        return edges;
     }
 
     @Override
@@ -198,15 +242,22 @@ public final class ComputerScreen extends Screen {
         }
         double mouseX = event.x();
         double mouseY = event.y();
+        escapeWarned = false;
         if (mouseY >= taskbarY()) {
             for (App app : App.values()) {
                 if (Draw.inside(mouseX, mouseY, launcherX(app), taskbarY(), 16, Screens.TASKBAR_HEIGHT)) {
+                    Draw.clickSound();
                     desktop.launch(app);
                 }
             }
             for (TaskButton button : taskButtons()) {
                 if (mouseX >= button.x && mouseX < button.x + button.width) {
-                    desktop.focus(button.window);
+                    Draw.clickSound();
+                    if (button.window == desktop.focused()) {
+                        desktop.minimize(button.window);
+                    } else {
+                        desktop.focus(button.window);
+                    }
                 }
             }
             return true;
@@ -214,19 +265,32 @@ public final class ComputerScreen extends Screen {
         Window window = windowAt(mouseX, mouseY);
         if (window == null) {
             for (App app : App.values()) {
-                if (Draw.inside(mouseX, mouseY, Screens.MARGIN + 1, Screens.MARGIN + 2 + app.ordinal() * 28, 52, 27)) {
+                if (Draw.inside(mouseX, mouseY, Screens.MARGIN + 1, iconY(app) - 2, Screens.ICON_COLUMN, 27)) {
+                    Draw.clickSound();
                     desktop.launch(app);
                 }
             }
             return true;
         }
         desktop.focus(window);
-        if (mouseY >= window.y + Window.TITLE_HEIGHT) {
+        int edges = edges(window, mouseX, mouseY);
+        if (edges != 0) {
+            resized = window;
+            resizing = edges;
+        } else if (mouseY >= window.y + Window.TITLE_HEIGHT) {
+            pressed = window;
             window.click(font, mouseX, mouseY, doubleClick);
         } else if (mouseX >= window.x + window.width - 12) {
+            Draw.clickSound();
             desktop.close(window);
-        } else if (mouseX >= window.x + window.width - 24 || doubleClick) {
-            maximize(window);
+        } else if (mouseX >= window.x + window.width - 24) {
+            Draw.clickSound();
+            window.toggleMaximized();
+        } else if (mouseX >= window.x + window.width - Window.BUTTONS) {
+            Draw.clickSound();
+            desktop.minimize(window);
+        } else if (doubleClick) {
+            window.toggleMaximized();
         } else {
             dragged = window;
             dragX = mouseX - window.x;
@@ -235,30 +299,37 @@ public final class ComputerScreen extends Screen {
         return true;
     }
 
-    /** Where a window was before it was maximized. */
-    private final java.util.Map<Window, int[]> restore = new java.util.WeakHashMap<>();
-
-    private void maximize(Window window) {
-        if (window.maximized) {
-            window.maximized = false;
-            int[] old = restore.getOrDefault(window, new int[]{Screens.MARGIN + 44, Screens.MARGIN + 6, 260, 150});
-            window.x = old[0];
-            window.y = old[1];
-            window.width = old[2];
-            window.height = old[3];
-        } else {
-            restore.put(window, new int[]{window.x, window.y, window.width, window.height});
-            window.maximized = true;
+    private void resize(Window window, double mouseX, double mouseY) {
+        int limitRight = Screens.MARGIN + desktop.width();
+        int limitBottom = Screens.MARGIN + desktop.height();
+        int minWidth = Math.min(window.app.minWidth, desktop.width());
+        int minHeight = Math.min(window.app.minHeight, desktop.height());
+        int mx = (int) Math.round(mouseX);
+        if ((resizing & LEFT) != 0) {
+            int right = window.x + window.width;
+            window.x = Math.clamp(mx, Screens.MARGIN, Math.max(Screens.MARGIN, right - minWidth));
+            window.width = right - window.x;
+        }
+        if ((resizing & RIGHT) != 0) {
+            window.width = Math.clamp(mx - window.x + 1, minWidth, Math.max(minWidth, limitRight - window.x));
+        }
+        if ((resizing & BOTTOM) != 0) {
+            int size = (int) Math.round(mouseY) - window.y + 1;
+            window.height = Math.clamp(size, minHeight, Math.max(minHeight, limitBottom - window.y));
         }
         desktop.clamp(window);
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dragged != null && !dragged.maximized) {
+        if (resized != null) {
+            resize(resized, event.x(), event.y());
+        } else if (dragged != null && !dragged.maximized) {
             dragged.x = (int) Math.round(event.x() - dragX);
             dragged.y = (int) Math.round(event.y() - dragY);
             desktop.clamp(dragged);
+        } else if (pressed != null) {
+            pressed.drag(font, event.x(), event.y());
         }
         return true;
     }
@@ -266,6 +337,8 @@ public final class ComputerScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         dragged = null;
+        resized = null;
+        pressed = null;
         return true;
     }
 
@@ -281,11 +354,18 @@ public final class ComputerScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.isEscape()) {
-            onClose();
+            if (desktop.unsaved() && !escapeWarned) {
+                escapeWarned = true;
+                desktop.warn(Draw.text("leave_unsaved"));
+            } else {
+                onClose();
+            }
             return true;
         }
-        if (!desktop.windows.isEmpty()) {
-            desktop.windows.getLast().key(event);
+        escapeWarned = false;
+        Window window = desktop.focused();
+        if (window != null) {
+            window.key(event);
         }
         // Nothing else reacts to keys while the computer is open: typing an E does not close it
         return true;
@@ -293,8 +373,9 @@ public final class ComputerScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (!desktop.windows.isEmpty() && event.isAllowedChatCharacter()) {
-            desktop.windows.getLast().type(event.codepointAsString());
+        Window window = desktop.focused();
+        if (window != null && event.isAllowedChatCharacter()) {
+            window.type(event.codepointAsString());
         }
         return true;
     }

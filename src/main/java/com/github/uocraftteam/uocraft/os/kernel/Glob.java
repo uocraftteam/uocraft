@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** {@code *} and {@code ?} in the last part of a path. */
-final class Glob {
+public final class Glob {
     private Glob() {
     }
 
@@ -30,7 +30,7 @@ final class Glob {
     }
 
     /** Backtracks only to the last star, so the time is bounded by the product of both lengths. */
-    private static boolean matches(String pattern, String text) {
+    public static boolean matches(String pattern, String text) {
         int p = 0;
         int t = 0;
         int star = -1;

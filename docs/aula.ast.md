@@ -44,15 +44,42 @@ Sobre una mesa, la torre queda enriba hasta qu'instales el monitor; entós baxa 
 
 ## El sistema operativu
 
-Un escritoriu con ventanes, al estilu Unix. Zárrase con **Esc**.
+Un escritoriu con ventanes, al estilu Unix. Zárrase con **Esc**. Les ventanes arrástrense pol títulu, camuden de tamañu poles veres o les esquines, y minimícense o maximícense (tamién con doble clic nel títulu). Al volver abrir l'ordenador siguen onde taben.
 
-- **Terminal** (hasta 4): `help` amuesa los comandos. Hai ficheros y carpetes, tuberíes `|`, redireiciones `>` y `>>`, variables, `if`, `while`, `for`, `$((...))`, `$(...)` y xeres en segundu planu con `&`. **Ctrl+C** corta lo que s'ta executando y **Ctrl+D** acaba la entrada.
-- **Editor**: escribi scripts `.sh`, guárdalos con **Ctrl+S** y execútalos.
-- **Ficheros** y **Procesos**: pa movete pel discu y finar programes.
+- **Terminal** (hasta 4): `help` amuesa los comandos y `man comandu` esplica cadaún. Hai ficheros y carpetes, tuberíes `|`, redireiciones `>` y `>>`, variables, `if`, `while`, `for`, `case`, funciones, `$((...))`, `$(...)` y xeres en segundu planu con `&`.
+- **Editor**: escribi scripts `.sh` con colores, y marca en colorao la llinia con un error de sintaxis.
+- **Archivos**: abrir, crear, renomar, copiar, mover y desaniciar (pide confirmación).
+- **Procesos**: ver y finar programes.
+- **Programes**: la biblioteca del sirvidor.
 
-Lo qu'escribas en `/etc/rc.local` execútase cada vez que l'ordenador se carga. Los programes namái avancen mientres la so zona del mundu ta cargada y nun sobreviven a salir del mundu. El discu sí se guarda, pero piérdese si rompes l'ordenador.
+| Tecles | Qué faen |
+|---|---|
+| **Tab** (terminal) | Completa comandos y rutes; si hai delles, amuésales |
+| **Ctrl+C** / **Ctrl+D** | Corta lo que s'executa / acaba la entrada |
+| **Ctrl+L**, **Ctrl+A**, **Ctrl+E** | Llimpia, va al entamu o a la fin de la llinia |
+| **Ctrl+Mayús+C** / **Ctrl+Mayús+V** | Copia lo escoyío col mur / apega (terminal) |
+| **Ctrl+C**, **X**, **V**, **A** (editor) | Copiar, cortar, apegar y escoyer too |
+| **Ctrl+Z** / **Ctrl+Y** (editor) | Desfacer y refacer |
+| **Ctrl+S** / **Ctrl+R** (editor) | Guardar / guardar y executar |
 
-### Rede y redstone
+Lo qu'escribas en `/etc/rc.local` execútase cada vez que l'ordenador se carga. Los programes namái avancen mientres la so zona del mundu ta cargada y nun sobreviven a salir del mundu. Un ordenador sigue executando magar que-y quites el monitor, el tecláu o'l mur.
+
+El discu caltiénse si rompes l'ordenador, en cualquier mou de xuegu: l'oxetu alcuérdase d'él y al colocalu vuelve. El mundu guarda como muncho 256 discos d'ordenadores y sirvidores ensin colocar.
+
+### Escribir scripts
+
+```sh
+saluda() {
+  local quien=${1:-mundu}
+  echo "hola $quien"
+}
+case $(sensor weather) in
+  rain|thunder) saluda paragües ;;
+  *) saluda ;;
+esac
+```
+
+### Rede, redstone y sensores
 
 | Comandu | Qué fai |
 |---|---|
@@ -62,14 +89,39 @@ Lo qu'escribas en `/etc/rc.local` execútase cada vez que l'ordenador se carga. 
 | `recv 7` | Espera un mensaxe nel puertu 7 (`-s` diz quién lu unvia) |
 | `redstone get back` | Llee la señal d'un llau |
 | `redstone set back 15` | Emite señal (de 0 a 15) |
+| `sensor` | Hora, tiempu, lluz y cuántos xugadores hai a menos de 8 bloques |
+| `beep 12` | Toca una nota (de 0 a 24), dos veces per segundu como muncho |
 
 Los llaos son `front`, `back`, `left`, `right`, `top`, `bottom` (vistos dende quien mira la pantalla) y `north`, `south`, `east`, `west`.
 
-En `/usr/share/examples` hai trés scripts: `chat.sh`, `switch.sh` (un interruptor de redstone a distancia) y `clock.sh` (un reló). Por exemplu, `sh /usr/share/examples/chat.sh`.
+### Xeres programaes
+
+Cada llinia de `/etc/crontab` ye `every SEGUNDOS comandu` o `at HH:MM comandu` (hora del mundu). Lo qu'impriman va a `/tmp/cron.log`. Hai 8 llinies como muncho.
+
+```sh
+echo 'at 09:00 sh /usr/share/examples/bell.sh' > /etc/crontab
+```
+
+### Compartir programes
+
+Los ordenadores d'un mesmu sirvidor comparten una biblioteca: la ventana **Programes** o'l comandu `pkg`.
+
+| Comandu | Qué fai |
+|---|---|
+| `pkg list` | Lo que hai espublizao |
+| `pkg publish saludu.sh saluda` | Espubliza o anueva un script, cola so descripción |
+| `pkg install saludu` | Cópialu a `~/bin`; depués execútase escribiendo `saludu` |
+| `pkg remove saludu` | Retíralu de la biblioteca |
+
+Instalar nun executa nada. Namái l'ordenador qu'espublizó un programa pue anovalu o retiralu. Entren 32 programes de 4 KB, 8 per ordenador.
+
+### Exemplos
+
+En `/usr/share/examples`: `chat.sh`, `switch.sh` (interruptor de redstone a distancia), `clock.sh` (reló), `bell.sh` (timbre de clas), `night.sh` (lluz que s'encende de nueche) y `welcome.sh` (saluda a quien s'averie).
 
 ### Llendes
 
-Cada ficheru almite 8 KB, cada discu 128 ficheros y 64 KB, y cada ordenador 16 procesos. Un bucle ensin fin namái s'ralentiza a sigo mesmu.
+Cada ficheru almite 8 KB, cada discu 128 ficheros y 64 KB, y cada ordenador 16 procesos y 32 funciones. Un bucle ensin fin namái s'ralentiza a sigo mesmu.
 
 ## Sirvidor
 
@@ -84,7 +136,7 @@ Un ordenador tien rede si se cumple una d'estes coses:
 
 Asina, un solu sirvidor al cabu d'una ringlera coneuta tolos sos ordenadores. Si una mesa ta virada, la ringlera córtase ende.
 
-Namái se ven ente sí los ordenadores xuníos al **mesmu** sirvidor. Si se dan delles condiciones, manda la tarxeta, depués el sirvidor de detrás y a lo último el de la mesa. Si rompes el sirvidor, piérdense la conexón y los mensaxes que guardaba.
+Namái se ven ente sí los ordenadores xuníos al **mesmu** sirvidor. Si se dan delles condiciones, manda la tarxeta, depués el sirvidor de detrás y a lo último el de la mesa. Si rompes el sirvidor piérdese la conexón, pero l'oxetu caltién los sos programes y mensaxes pa cuando lu vuelvas colocar.
 
 ### Tarxeta de rede
 

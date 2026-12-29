@@ -6,6 +6,8 @@ import com.github.uocraftteam.uocraft.client.os.Desktop;
 import com.github.uocraftteam.uocraft.network.ComputerReplyPayload;
 import com.github.uocraftteam.uocraft.network.ComputerStatePayload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -32,6 +34,8 @@ public final class ClientNetwork {
             Desktop desktop = Desktop.of(state);
             desktop.update(state);
             minecraft.gui.setScreen(new ComputerScreen(desktop));
+            minecraft.getSoundManager()
+                    .play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_CHIME, 1.4F, 0.15F));
         }
     }
 

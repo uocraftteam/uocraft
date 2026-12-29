@@ -9,7 +9,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The interpreter and the process table, on their own: no blocks, the clock is moved by hand. */
 final class ShellTests {
@@ -28,6 +30,14 @@ final class ShellTests {
         ModGameTests.add("shell/limits_hold", ShellTests::limits);
         ModGameTests.add("shell/syntax_errors", ShellTests::syntax);
         ModGameTests.add("shell/rc_local_runs_at_boot", ShellTests::boot);
+        ModGameTests.add("shell/functions_local_return_and_case", ShellTests::functions);
+        ModGameTests.add("shell/syntax_errors_give_the_line", ShellTests::errorLines);
+        ModGameTests.add("shell/sort_uniq_find_cut_tr_man", ShellTests::tools);
+        ModGameTests.add("shell/tab_completion", ShellTests::completion);
+        ModGameTests.add("shell/ctrl_c_reaches_what_a_script_left", ShellTests::orphans);
+        ModGameTests.add("shell/crontab", ShellTests::crontab);
+        ModGameTests.add("shell/packages", ShellTests::packages);
+        ModGameTests.add("shell/sensor_and_beep", ShellTests::devices);
     }
 
     /** A computer with no world around it. */
@@ -38,11 +48,18 @@ final class ShellTests {
         final Kernel kernel = new Kernel(this, files, history);
         final Terminal terminal = kernel.openTerminal();
         int[] redstone = new int[6];
+        long clock;
+        int beeps;
+        private long beeped = -Limits.BEEP_INTERVAL;
+        /** The library of a server, or null without network. */
+        @Nullable Map<String, Package> library;
         private int mostWork;
 
         void tick(int ticks) {
             for (int i = 0; i < ticks; i++) {
                 time++;
+                clock++;
+                kernel.cron();
                 mostWork = Math.max(mostWork, kernel.run(Limits.COMPUTER_BUDGET));
             }
         }
@@ -63,6 +80,45 @@ final class ShellTests {
             files.write("/tmp/test.sh", source);
             type("sh /tmp/test.sh > /tmp/out 2>&1");
             return files.read("/tmp/out");
+        }
+
+        @Override
+        public @Nullable List<Package> packages() {
+            return library == null ? null : List.copyOf(library.values());
+        }
+
+        @Override
+        public @Nullable String publish(String name, String description, String script) {
+            if (library == null) {
+                return "Network is unreachable";
+            }
+            library.put(name, new Package(name, "pc-test", 1, description, script, true));
+            return null;
+        }
+
+        @Override
+        public @Nullable String unpublish(String name) {
+            return library != null && library.remove(name) != null ? null : name + ": no such program";
+        }
+
+        @Override
+        public @Nullable String sensor(String name) {
+            return name.equals("hour") ? "20" : "0";
+        }
+
+        @Override
+        public boolean beep(int tone) {
+            if (time - beeped < Limits.BEEP_INTERVAL) {
+                return false;
+            }
+            beeped = time;
+            beeps++;
+            return true;
+        }
+
+        @Override
+        public long clock() {
+            return clock;
         }
 
         @Override
@@ -146,7 +202,7 @@ final class ShellTests {
         check(helper, pc, "x=$(echo a; echo b); echo \"$x\"; echo $(echo $(echo deep))", "a\nb\ndeep\n");
         check(helper, pc, "false; echo $?; true; echo $?; nothing; echo $?", "1\n0\nsh: nothing: command not found\n127\n");
         check(helper, pc, "echo ${missing:-fallback} \"${missing}\" end", "fallback  end\n");
-        check(helper, pc, "cd /usr/share/examples; echo *.sh; echo '*.sh' nothing*", "chat.sh clock.sh switch.sh\n*.sh nothing*\n");
+        check(helper, pc, "cd /usr/share/examples; echo *.sh; echo '*.sh' nothing*", "bell.sh chat.sh clock.sh night.sh switch.sh welcome.sh\n*.sh nothing*\n");
         check(helper, pc, "echo ~ ~/x # a comment", "/home/student /home/student/x\n");
         check(helper, pc, "v=$(cd /tmp; pwd); echo $v; pwd", "/tmp\n/home/student\n");
         helper.succeed();
@@ -336,6 +392,156 @@ final class ShellTests {
         helper.assertValueEqual(pc.kernel.terminals().size(), 0, "terminals after a reboot");
         helper.assertValueEqual(pc.kernel.processes().size(), 1, "the service");
         helper.assertValueEqual(pc.files.read(Kernel.BOOT_LOG), "booted\n", "boot log");
+        helper.succeed();
+    }
+
+    private static void functions(GameTestHelper helper) {
+        Machine pc = new Machine();
+        check(helper, pc, "greet() { echo \"hi $1 ($#)\"; }\ngreet ann; echo $#", "hi ann (1)\n0\n");
+        check(helper, pc, "f() { return 3; echo never; }; f; echo $?", "3\n");
+        check(helper, pc, "function g { local x=in y; x=$x-changed; echo $x; }; x=out; g; echo $x \"<$y>\"", "in-changed\nout <>\n");
+        check(helper, pc, "f() { for i in 1 2; do while true; do return $i; done; done; }; f; echo $?", "1\n");
+        check(helper, pc, "fact() { if [ $1 -le 1 ]; then echo 1; else echo $(( $1 * $(fact $(($1 - 1))) )); fi; }; fact 5", "120\n");
+        check(helper, pc, "f() { echo a; echo b; }; f | wc -l; v=$(f); echo $v", "2\na b\n");
+        check(helper, pc, "for x in apple banana.txt 7 '*' z; do case $x in a*) echo A;; *.txt|7) echo B;; '*') echo star;; ?) echo C;; *) echo D;; esac; done", "A\nB\nB\nstar\nC\n");
+        check(helper, pc, "case x in y) echo no;; esac; echo $?", "0\n");
+        check(helper, pc, "p='a*'; case abc in \"$p\") echo quoted;; $p) echo pattern;; esac", "pattern\n");
+        contains(helper, pc.script("return 1"), "can only 'return' from a function");
+        contains(helper, pc.script("local x=1"), "can only be used in a function");
+        contains(helper, pc.script("r() { r; }; r"), "recursion");
+        contains(helper, pc.script("r() { echo $(r); }; r"), "too");
+        helper.assertTrue(pc.kernel.processes().size() == 1, "nothing left over");
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i <= Limits.MAX_FUNCTIONS; i++) {
+            many.append("f").append(i).append("() { :; }\n");
+        }
+        contains(helper, pc.script(many.toString()), "too many functions");
+        helper.succeed();
+    }
+
+    private static void errorLines(GameTestHelper helper) {
+        Machine pc = new Machine();
+        contains(helper, pc.script("echo one\necho two\nfi\n"), "line 3: syntax error near unexpected token 'fi'");
+        contains(helper, pc.script("echo \"open\n\n"), "line 1: unterminated quoted string");
+        contains(helper, pc.script("x=1\ncase $x in\n 1) echo ;;\n"), "line 3: unexpected end of file");
+        contains(helper, pc.script("f() echo\n"), "line 1: syntax error");
+        helper.succeed();
+    }
+
+    private static void tools(GameTestHelper helper) {
+        Machine pc = new Machine();
+        pc.files.write("/tmp/l", "10 b\n9 a\n10 b\n2 c\n");
+        check(helper, pc, "sort /tmp/l; sort -n -r -u /tmp/l", "10 b\n10 b\n2 c\n9 a\n10 b\n9 a\n2 c\n");
+        check(helper, pc, "sort /tmp/l | uniq -c", "2 10 b\n1 2 c\n1 9 a\n");
+        check(helper, pc, "head -n 2 /tmp/l | cut -d ' ' -f 2; echo abcdef | cut -c 2-4; echo a:b | cut -d: -f3", "b\na\nbcd\n\n");
+        check(helper, pc, "echo hello | tr a-z A-Z; echo banana | tr -d an", "HELLO\nb\n");
+        check(helper, pc, "echo hello | tr -d \uFF80-\uFFFF", "hello\n");
+        check(helper, pc, "mkdir -p /tmp/d/e; touch /tmp/d/e/x.sh /tmp/d/y; find /tmp/d; find /tmp/d -name '*.sh'",
+                "/tmp/d\n/tmp/d/e\n/tmp/d/e/x.sh\n/tmp/d/y\n/tmp/d/e/x.sh\n");
+        contains(helper, pc.script("cut /tmp/l"), "usage: cut");
+        contains(helper, pc.script("tr a"), "usage: tr");
+        contains(helper, pc.script("sort /usr/nothing"), "No such file");
+        contains(helper, pc.script("seq 100000 | sort"), "input too large");
+        contains(helper, pc.type("man grep"), "grep [-vinc]");
+        contains(helper, pc.type("man nothing"), "no manual entry");
+        helper.succeed();
+    }
+
+    private static void completion(GameTestHelper helper) {
+        Machine pc = new Machine();
+        pc.type("mkdir docs bin; touch docs/notes.txt docs/next.txt bin/hello; greet() { :; }");
+        helper.assertValueEqual(pc.kernel.complete(1, "hostn"), List.of("hostname "), "command");
+        helper.assertValueEqual(pc.kernel.complete(1, "echo a; hel"), List.of("echo a; hello ", "echo a; help "), "programs of PATH");
+        helper.assertValueEqual(pc.kernel.complete(1, "gre"), List.of("greet ", "grep "), "functions");
+        helper.assertValueEqual(pc.kernel.complete(1, "cat do"), List.of("cat docs/"), "directory");
+        helper.assertValueEqual(pc.kernel.complete(1, "cat docs/n"), List.of("cat docs/next.txt ", "cat docs/notes.txt "), "files");
+        helper.assertValueEqual(pc.kernel.complete(1, "ls /usr/share/ex"), List.of("ls /usr/share/examples/"), "absolute");
+        helper.assertValueEqual(pc.kernel.complete(1, "cat nothing/x"), List.of(), "no such folder");
+        helper.assertValueEqual(pc.kernel.complete(7, "l"), List.of(), "no such terminal");
+        helper.assertValueEqual(pc.kernel.complete(1, "echo " + "a".repeat(1000) + "; l"), List.of(), "too long for a packet");
+        pc.kernel.clearScreen(pc.terminal);
+        helper.assertValueEqual(pc.terminal.screen(), "student@pc-test:~$ ", "after Ctrl+L");
+        helper.succeed();
+    }
+
+    private static void orphans(GameTestHelper helper) {
+        Machine pc = new Machine();
+        pc.files.write("/tmp/leave.sh", "while true; do sleep 1; done &\necho gone\n");
+        pc.type("sh /tmp/leave.sh");
+        helper.assertValueEqual(pc.kernel.processes().size(), 2, "the shell and what the script left");
+        pc.kernel.interrupt(1);
+        helper.assertValueEqual(pc.kernel.processes().size(), 1, "Ctrl+C ends what was left behind");
+
+        pc.type("sleep 100 &");
+        pc.type("sh /tmp/leave.sh &");
+        pc.kernel.interrupt(1);
+        helper.assertValueEqual(pc.kernel.processes().size(), 3, "what was sent to the background on purpose stays");
+        helper.succeed();
+    }
+
+    private static void crontab(GameTestHelper helper) {
+        Machine pc = new Machine();
+        pc.files.write("/etc/crontab", "# comment\nevery 2 echo tick >> /tmp/ticks\nat 06:10 echo ten >> /tmp/ten\nnonsense\nat 25:00 echo\nevery 1 )\n");
+        pc.tick(170);
+        helper.assertValueEqual(pc.files.read("/tmp/ticks"), "tick\ntick\ntick\ntick\n", "every two seconds");
+        helper.assertValueEqual(pc.files.read("/tmp/ten"), "ten\n", "once at that time");
+        String log = pc.files.read("/tmp/cron.log");
+        contains(helper, log, "line 4: expected");
+        contains(helper, log, "line 5: expected");
+        contains(helper, log, "line 6: syntax error");
+        // A job that does not end is not started again
+        pc.files.write("/etc/crontab", "every 1 sleep 1000\n");
+        pc.tick(100);
+        helper.assertValueEqual(pc.kernel.processes().size(), 2, "one run at a time");
+        // A new day runs the daily line again
+        pc.kernel.boot();
+        pc.files.write("/etc/crontab", "at 06:10 echo ten >> /tmp/ten\n");
+        pc.clock = 24000;
+        pc.tick(200);
+        helper.assertValueEqual(pc.files.read("/tmp/ten"), "ten\nten\n", "the next day");
+        pc.files.write("/etc/crontab", "every 1000 :\n".repeat(Limits.MAX_CRON_JOBS + 1));
+        pc.tick(2);
+        contains(helper, pc.files.read("/tmp/cron.log"), "too many lines");
+        helper.succeed();
+    }
+
+    private static void packages(GameTestHelper helper) {
+        Machine pc = new Machine();
+        contains(helper, pc.type("pkg list"), "Network is unreachable");
+        pc.library = new LinkedHashMap<>();
+        pc.files.write("/tmp/hi.sh", "echo hi $1\n");
+        contains(helper, pc.type("pkg publish /tmp/hi.sh says hi"), "published hi");
+        contains(helper, pc.type("pkg list"), "hi v1 (pc-test) says hi");
+        contains(helper, pc.type("pkg install hi"), "installed /home/student/bin/hi");
+        helper.assertTrue(!pc.terminal.screen().contains("\nhi \n"), "installing does not run it");
+        contains(helper, pc.type("hi you"), "\nhi you\n");
+        contains(helper, pc.type("pkg install other"), "no such program");
+        pc.files.write("/tmp/ls.sh", ":\n");
+        contains(helper, pc.type("pkg publish /tmp/ls.sh"), "invalid name");
+        contains(helper, pc.type("pkg publish /tmp/none.sh"), "No such file");
+        pc.files.write("/tmp/big.sh", "#".repeat(Limits.MAX_PACKAGE_SIZE + 1));
+        contains(helper, pc.type("pkg publish /tmp/big.sh"), "too large");
+        contains(helper, pc.type("pkg remove hi"), "removed hi");
+        contains(helper, pc.type("pkg nonsense"), "usage: pkg");
+        helper.succeed();
+    }
+
+    private static void devices(GameTestHelper helper) {
+        Machine pc = new Machine();
+        pc.kernel.type(1, "sh /usr/share/examples/bell.sh");
+        pc.tick(5);
+        helper.assertValueEqual(pc.beeps, 1, "the second beep has to wait");
+        helper.assertValueEqual(pc.redstone[0], 15, "the bell powers redstone");
+        pc.tick(200);
+        helper.assertValueEqual(pc.beeps, 4, "beeps");
+        helper.assertValueEqual(pc.redstone[0], 0, "and stops");
+        pc.kernel.type(1, "sh /usr/share/examples/night.sh");
+        pc.tick(20);
+        helper.assertValueEqual(pc.redstone[0], 15, "at eight in the evening the light is on");
+        pc.kernel.interrupt(1);
+        contains(helper, pc.type("beep 25"), "from 0 to 24");
+        contains(helper, pc.type("sensor nothing"), "usage: sensor");
+        contains(helper, pc.type("sensor"), "hour 20\n");
         helper.succeed();
     }
 }

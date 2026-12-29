@@ -48,5 +48,21 @@
   "screen.uocraft.computer.empty_folder": "Empty folder",
   "screen.uocraft.computer.save_hint": "Ctrl+S saves",
   "screen.uocraft.computer.discard": "Unsaved: close again to discard",
-  "screen.uocraft.computer.too_large": "The text is too long to be saved"
+  "screen.uocraft.computer.too_large": "The text is too long to be saved",
+  "screen.uocraft.computer.programs": "Programs",
+  "screen.uocraft.computer.rename": "Rename",
+  "screen.uocraft.computer.copy": "Copy",
+  "screen.uocraft.computer.cut": "Cut",
+  "screen.uocraft.computer.paste": "Paste",
+  "screen.uocraft.computer.delete_warning": "Press again to delete %s",
+  "screen.uocraft.computer.leave_unsaved": "Unsaved changes: press Escape again to leave",
+  "screen.uocraft.computer.error_line": "Line %s:",
+  "screen.uocraft.computer.install": "Install",
+  "screen.uocraft.computer.publish": "Publish",
+  "screen.uocraft.computer.remove": "Remove",
+  "screen.uocraft.computer.no_programs": "No programs published",
+  "screen.uocraft.computer.script_file": "Script file (Enter):",
+  "screen.uocraft.computer.description": "Description (Enter publishes):",
+  "screen.uocraft.computer.install_hint": "Install copies to ~/bin; it does not run it",
+  "screen.uocraft.computer.installed": "Installed: type %s in the terminal"
 }

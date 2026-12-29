@@ -48,6 +48,16 @@ public sealed interface Node {
     record Group(Node body, boolean subshell) implements Node {
     }
 
+    record Arm(List<Word> patterns, Node body) {
+    }
+
+    record Case(Word subject, List<Arm> arms) implements Node {
+    }
+
+    /** A function definition. */
+    record Function(String name, Node body) implements Node {
+    }
+
     /** A compound command with redirections, such as {@code done > file}. */
     record Redirected(Node node, List<Redirect> redirects) implements Node {
     }

@@ -18,6 +18,10 @@ public record ComputerReplyPayload(BlockPos pos, Kind kind, String path, String 
         SAVED,
         /** A script was started in the terminal whose number is the content. */
         STARTED,
+        /** For Tab: the path is the typed line, the content one completed line per candidate. */
+        COMPLETION,
+        /** The library: one program per line, with its name, author, version, whether it is ours and description. */
+        PACKAGES,
         ERROR
     }
 

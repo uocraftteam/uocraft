@@ -1,8 +1,11 @@
 package com.github.uocraftteam.uocraft.client.os;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 
 /** The look of the simulated system: its colours and the few pieces everything is drawn with. */
 final class Draw {
@@ -36,6 +39,11 @@ final class Draw {
     }
 
     private Draw() {
+    }
+
+    static void clickSound() {
+        Minecraft.getInstance().getSoundManager()
+                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.25F));
     }
 
     static String key(String name) {
@@ -84,6 +92,12 @@ final class Draw {
     /** A 12x12 pixel icon of one of the programs. */
     static void icon(GuiGraphicsExtractor graphics, App app, int x, int y) {
         switch (app) {
+            case PACKAGES -> {
+                graphics.fill(x, y + 2, x + 12, y + 12, BORDER);
+                graphics.fill(x + 1, y + 3, x + 11, y + 11, 0xFFB98B5E);
+                graphics.fill(x + 1, y + 3, x + 11, y + 5, 0xFFD9AE80);
+                graphics.fill(x + 5, y + 3, x + 7, y + 8, ACCENT);
+            }
             case TERMINAL -> {
                 graphics.fill(x, y + 1, x + 12, y + 11, BORDER);
                 graphics.fill(x + 1, y + 2, x + 11, y + 10, CONSOLE);

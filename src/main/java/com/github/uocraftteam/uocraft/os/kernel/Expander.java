@@ -14,7 +14,10 @@ import java.util.function.Consumer;
 /** Turns words into the strings a command receives: variables, substitutions, splitting and globbing. */
 final class Expander extends Frame {
     /** A word to expand. One that is not split always gives exactly one string. */
-    record Item(Word word, boolean split) {
+    record Item(Word word, boolean split, boolean pattern) {
+        Item(Word word, boolean split) {
+            this(word, split, false);
+        }
     }
 
     private final List<Item> items;
@@ -74,7 +77,8 @@ final class Expander extends Frame {
             if (current.split()) {
                 endField(kernel);
             } else {
-                fields.add(field.toString());
+                // For "case", what was quoted stays escaped in the pattern
+                fields.add(current.pattern() ? pattern.toString() : field.toString());
                 reset();
             }
             results.add(fields);
@@ -188,7 +192,7 @@ final class Expander extends Frame {
     /** The result of an expansion: split into fields unless it was quoted. */
     private void value(String text, boolean quoted, boolean split, Kernel kernel) {
         if (quoted || !split) {
-            literal(text, true);
+            literal(text, quoted || !items.get(item).pattern());
             return;
         }
         for (int i = 0; i < text.length(); i++) {

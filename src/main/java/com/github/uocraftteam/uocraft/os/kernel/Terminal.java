@@ -11,6 +11,9 @@ public final class Terminal implements Input, Output {
     private final StringBuilder screen = new StringBuilder();
     private final Deque<String> typed = new ArrayDeque<>();
     private boolean endOfInput;
+    /** Characters written since the last clear, and how many times it was cleared. */
+    private long written;
+    private int generation;
     private Runnable onChange = () -> {
     };
     Proc shell;
@@ -26,6 +29,15 @@ public final class Terminal implements Input, Output {
 
     public String screen() {
         return screen.length() <= Limits.SCROLLBACK ? screen.toString() : screen.substring(screen.length() - Limits.SCROLLBACK);
+    }
+
+    /** Where the text of {@link #screen} ends, counted from the last clear. */
+    public long written() {
+        return written;
+    }
+
+    public int generation() {
+        return generation;
     }
 
     void type(String line) {
@@ -45,12 +57,15 @@ public final class Terminal implements Input, Output {
 
     void clear() {
         screen.setLength(0);
+        written = 0;
+        generation++;
         onChange.run();
     }
 
     @Override
     public void write(String text) {
         screen.append(text);
+        written += text.length();
         // Trimmed now and then, not on every write
         if (screen.length() > Limits.SCROLLBACK * 2) {
             int cut = screen.length() - Limits.SCROLLBACK;

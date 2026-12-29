@@ -19,6 +19,8 @@ public final class Proc {
     /** Job number in its terminal, or 0. */
     int job;
     @Nullable Integer exit;
+    /** Sent to the background from the prompt, or born from such a process: Ctrl+C leaves it alone. */
+    boolean detached;
 
     Proc(int pid, @Nullable Proc parent, String command, int tty, boolean background) {
         this.pid = pid;

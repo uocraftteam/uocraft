@@ -220,6 +220,12 @@ public final class ComputerBlock extends Block implements EntityBlock {
     }
 
     @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        DataBlockEntity.keepInCreative(level, pos, state, player);
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    @Override
     public void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity, ItemStack tool) {
         dropAccessories(level, pos, state);
         super.playerDestroy(level, player, pos, state, blockEntity, tool);

@@ -3,6 +3,7 @@ package com.github.uocraftteam.uocraft.os.kernel;
 import com.github.uocraftteam.uocraft.os.Host;
 import com.github.uocraftteam.uocraft.os.Limits;
 import com.github.uocraftteam.uocraft.os.ShellError;
+import com.github.uocraftteam.uocraft.os.command.Commands;
 import com.github.uocraftteam.uocraft.os.fs.FileSystem;
 import com.github.uocraftteam.uocraft.os.shell.Node;
 import com.github.uocraftteam.uocraft.os.shell.ParseException;
@@ -16,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * The process table of a simulated computer and its scheduler. It only advances when {@link #run} is called,
@@ -34,6 +37,8 @@ public final class Kernel {
     private int rotation;
     /** Goes up every time something a player could be looking at changes. */
     private long revision;
+
+    private final Cron cron = new Cron();
 
     public Kernel(Host host, FileSystem files, List<String> history) {
         this.host = host;
@@ -107,6 +112,7 @@ public final class Kernel {
         }
         String name = command.replace('\n', ' ');
         Proc process = new Proc(nextPid++, parent, name.length() > 64 ? name.substring(0, 61) + "..." : name, tty, background);
+        process.detached = parent != null && parent.detached;
         processes.put(process.pid, process);
         changed();
         return process;
@@ -133,6 +139,7 @@ public final class Kernel {
                     job++;
                 }
                 process.job = job;
+                process.detached = true;
                 io.err().write("[" + job + "] " + process.pid + "\n");
             }
         } catch (ShellError e) {
@@ -214,18 +221,6 @@ public final class Kernel {
         }
     }
 
-    private static boolean descends(Proc process, Proc ancestor) {
-        for (Proc parent = process.parent; parent != null; parent = parent.parent) {
-            if (parent == ancestor) {
-                return true;
-            }
-            if (parent.job != 0) {
-                return false; // A job of the interactive shell survives Ctrl+C
-            }
-        }
-        return false;
-    }
-
     /** Ctrl+C. */
     public void interrupt(int id) {
         Terminal terminal = terminals.get(id);
@@ -233,8 +228,9 @@ public final class Kernel {
             return;
         }
         Proc shell = terminal.shell;
+        // Also what a finished script left behind in this terminal
         processes.values().stream()
-                .filter(process -> process.job == 0 && descends(process, shell))
+                .filter(process -> process.tty == id && process != shell && !process.detached)
                 .toList()
                 .forEach(process -> end(process, 130));
         Task task = shell.tasks.getFirst();
@@ -287,6 +283,102 @@ public final class Kernel {
         terminal.clear();
     }
 
+    /** Ctrl+L: an idle shell shows its prompt again. */
+    public void clearScreen(Terminal terminal) {
+        terminal.clear();
+        ShellFrame shell = shellFrame(terminal.shell);
+        if (!busy(terminal) && shell.atPrompt()) {
+            terminal.write(shell.prompt(this));
+        }
+    }
+
+    /** Starts what {@code /etc/crontab} says is due. Called once per tick. */
+    public void cron() {
+        cron.tick(this);
+    }
+
+    /** Runs a line of the crontab, unless the previous run is still going. */
+    @Nullable Proc scheduled(Node script, String command, Output log) {
+        try {
+            ShellState state = new ShellState();
+            state.scriptName = "crontab";
+            return spawn(null, "cron: " + command, false, script, state, new Io(Input.of(""), log, log));
+        } catch (ShellError e) {
+            log.write(e.getMessage() + "\n");
+            return null;
+        }
+    }
+
+    /** A file that only keeps its last part, so that a long running service does not fill the disk. */
+    Output log(String path) {
+        return text -> {
+            try {
+                String old = files.isFile(path) ? files.read(path) : "";
+                String all = old + text;
+                files.write(path, all.length() > 2000 ? all.substring(all.length() - 2000) : all);
+            } catch (ShellError ignored) {
+                // A full disk loses the log
+            }
+        };
+    }
+
+    /**
+     * What Tab offers for a typed line: the candidates for its last word, as the whole line with it completed.
+     * The first one is a command, the others are paths.
+     */
+    public List<String> complete(int id, String line) {
+        Terminal terminal = terminals.get(id);
+        // Every candidate repeats the line, so with a very long one they would not fit in a packet
+        if (terminal == null || line.length() > Limits.MAX_COMPLETED_LINE) {
+            return List.of();
+        }
+        int start = line.length();
+        while (start > 0 && " \t;|&<>()".indexOf(line.charAt(start - 1)) < 0) {
+            start--;
+        }
+        String word = line.substring(start);
+        String before = line.substring(0, start).stripTrailing();
+        boolean command = before.isEmpty() || ";|&(".indexOf(before.charAt(before.length() - 1)) >= 0;
+        TreeSet<String> found = new TreeSet<>();
+        ShellState state = shellFrame(terminal.shell).state;
+        if (command && word.indexOf('/') < 0) {
+            Stream.of(Commands.names().stream(), Stream.of("exit", "source", "sh", "return", "local"),
+                            state.functionNames().stream(), programs(state).stream())
+                    .flatMap(names -> names)
+                    .filter(name -> name.startsWith(word))
+                    .forEach(name -> found.add(name + " "));
+        } else {
+            int slash = word.lastIndexOf('/');
+            String directory = slash < 0 ? "" : word.substring(0, slash + 1);
+            String prefix = word.substring(slash + 1);
+            try {
+                String path = directory.isEmpty() ? state.cwd : FileSystem.resolve(state.cwd, directory);
+                String base = path.equals("/") ? "/" : path + "/";
+                for (String name : files.list(path)) {
+                    if (name.startsWith(prefix) && (!name.startsWith(".") || prefix.startsWith("."))) {
+                        found.add(directory + name + (files.isDirectory(base + name) ? "/" : " "));
+                    }
+                }
+            } catch (ShellError ignored) {
+                // Not a directory: nothing to offer
+            }
+        }
+        String head = line.substring(0, start);
+        return found.stream().limit(Limits.MAX_COMPLETIONS).map(candidate -> head + candidate).toList();
+    }
+
+    private List<String> programs(ShellState state) {
+        List<String> names = new ArrayList<>();
+        String path = state.variable("PATH");
+        for (String directory : path == null ? new String[0] : path.split(":", 8)) {
+            if (directory.startsWith("/") && files.isDirectory(directory)) {
+                files.list(directory).forEach(name ->
+                        names.add(name.endsWith(".sh") ? name.substring(0, name.length() - 3) : name));
+            }
+        }
+        return names;
+    }
+
     /** Stops everything and runs {@code /etc/rc.local} again, as after a restart. */
     public void boot() {
         List.copyOf(processes.values()).forEach(process -> end(process, 137));
@@ -295,16 +387,7 @@ public final class Kernel {
         if (!files.isFile("/etc/rc.local")) {
             return;
         }
-        Output log = text -> {
-            try {
-                String old = files.isFile(BOOT_LOG) ? files.read(BOOT_LOG) : "";
-                String all = old + text;
-                // Only the end is kept, so that a long running service does not fill the disk
-                files.write(BOOT_LOG, all.length() > 2000 ? all.substring(all.length() - 2000) : all);
-            } catch (ShellError ignored) {
-                // A full disk loses the log
-            }
-        };
+        Output log = log(BOOT_LOG);
         try {
             if (files.isFile(BOOT_LOG)) {
                 files.remove(BOOT_LOG);
@@ -316,7 +399,7 @@ public final class Kernel {
                 spawn(null, "sh /etc/rc.local", false, script, state, new Io(Input.of(""), log, log));
             }
         } catch (ParseException e) {
-            log.write("/etc/rc.local: " + e.getMessage() + "\n");
+            log.write("/etc/rc.local: line " + e.line() + ": " + e.getMessage() + "\n");
         } catch (ShellError e) {
             log.write(e.getMessage() + "\n");
         }

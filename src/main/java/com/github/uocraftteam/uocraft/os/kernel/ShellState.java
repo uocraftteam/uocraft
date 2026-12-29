@@ -3,6 +3,7 @@ package com.github.uocraftteam.uocraft.os.kernel;
 import com.github.uocraftteam.uocraft.os.Limits;
 import com.github.uocraftteam.uocraft.os.ShellError;
 import com.github.uocraftteam.uocraft.os.fs.FileSystem;
+import com.github.uocraftteam.uocraft.os.shell.Node;
 import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashMap;
@@ -15,6 +16,7 @@ import java.util.Set;
 public final class ShellState {
     private final Map<String, String> variables = new LinkedHashMap<>();
     private final Set<String> exported = new LinkedHashSet<>();
+    private final Map<String, Node> functions = new LinkedHashMap<>();
     private int size;
     public String cwd = FileSystem.HOME;
     /** The result of the last command, {@code $?}. */
@@ -24,8 +26,29 @@ public final class ShellState {
     /** Process id of the last background command, {@code $!}. */
     public int lastBackground;
 
+    public ShellState() {
+        set("PATH", FileSystem.HOME + "/bin");
+    }
+
+    public @Nullable Node function(String name) {
+        return functions.get(name);
+    }
+
+    public Set<String> functionNames() {
+        return functions.keySet();
+    }
+
+    void define(String name, Node body) {
+        if (functions.size() >= Limits.MAX_FUNCTIONS && !functions.containsKey(name)) {
+            throw new ShellError("sh: " + name + ": too many functions");
+        }
+        functions.put(name, body);
+    }
+
     public ShellState copy() {
         ShellState copy = new ShellState();
+        copy.variables.clear();
+        copy.functions.putAll(functions);
         copy.variables.putAll(variables);
         copy.exported.addAll(exported);
         copy.size = size;

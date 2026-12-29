@@ -28,16 +28,26 @@ final class SimpleFrame extends Frame {
         this.node = node;
     }
 
+    private void restore() {
+        saved.forEach((name, value) -> {
+            if (value == null) {
+                state.unset(name);
+            } else {
+                state.set(name, value);
+            }
+        });
+        saved.clear();
+    }
+
+    @Override
+    void abort(Task task) {
+        restore();
+    }
+
     @Override
     int step(Kernel kernel, Task task) {
         if (running) {
-            saved.forEach((name, value) -> {
-                if (value == null) {
-                    state.unset(name);
-                } else {
-                    state.set(name, value);
-                }
-            });
+            restore();
             task.finish(state.status);
             return 1;
         }
@@ -82,7 +92,14 @@ final class SimpleFrame extends Frame {
         String name = argv.getFirst();
         List<String> arguments = argv.subList(1, argv.size());
         try {
+            Node function = state.function(name);
+            if (function != null) {
+                task.push(new Frames.FunctionFrame(state, streams, function, arguments));
+                return;
+            }
             switch (name) {
+                case "return" -> returnFrom(task, arguments.isEmpty() ? state.status : number(name, arguments.getFirst()));
+                case "local" -> local(task, arguments);
                 case "exit" -> kernel.exit(task, arguments.isEmpty() ? state.status : number(name, arguments.getFirst()));
                 case "break", "continue" -> loop(task, name.equals("break"), arguments.isEmpty() ? 1 : number(name, arguments.getFirst()));
                 case "source", "." -> {
@@ -98,12 +115,15 @@ final class SimpleFrame extends Frame {
                     script(kernel, task, arguments.getFirst(), arguments.subList(1, arguments.size()), streams);
                 }
                 default -> {
-                    if (name.indexOf('/') >= 0 || name.endsWith(".sh")) {
+                    if (name.indexOf('/') >= 0 || name.endsWith(".sh") && kernel.files().isFile(FileSystem.resolve(state.cwd, name))) {
                         script(kernel, task, name, arguments, streams);
                         return;
                     }
                     Command command = Commands.create(name);
-                    if (command == null) {
+                    String installed = command == null ? search(kernel, name) : null;
+                    if (installed != null) {
+                        script(kernel, task, installed, arguments, streams);
+                    } else if (command == null) {
                         streams.err().write("sh: " + name + ": command not found\n");
                         state.status = 127;
                     } else {
@@ -125,9 +145,67 @@ final class SimpleFrame extends Frame {
         }
     }
 
+    /** A script of that name in one of the folders of {@code PATH}. */
+    private @Nullable String search(Kernel kernel, String name) {
+        String path = state.variable("PATH");
+        if (path == null || !name.matches("[A-Za-z0-9._+-]+")) {
+            return null;
+        }
+        for (String directory : path.split(":", 8)) {
+            if (directory.startsWith("/")) {
+                for (String candidate : new String[]{directory + "/" + name, directory + "/" + name + ".sh"}) {
+                    if (kernel.files().isFile(FileSystem.resolve("/", candidate))) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Frames.@Nullable FunctionFrame function(Task task) {
+        for (Frame frame : task.stack) {
+            if (frame instanceof Frames.FunctionFrame function) {
+                return function;
+            }
+            if (frame instanceof SubshellFrame) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private void returnFrom(Task task, int status) {
+        Frames.FunctionFrame function = function(task);
+        if (function == null) {
+            throw new ShellError("return: can only 'return' from a function");
+        }
+        while (task.stack.peek() != function) {
+            task.stack.pop().abort(task);
+        }
+        function.returned = status;
+    }
+
+    private void local(Task task, List<String> arguments) {
+        Frames.FunctionFrame function = function(task);
+        if (function == null) {
+            throw new ShellError("local: can only be used in a function");
+        }
+        for (String argument : arguments) {
+            int equals = argument.indexOf('=');
+            String name = equals < 0 ? argument : argument.substring(0, equals);
+            if (!name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                throw new ShellError("local: '" + name + "': not a valid identifier");
+            }
+            function.local(name);
+            state.set(name, equals < 0 ? "" : argument.substring(equals + 1));
+        }
+        state.status = 0;
+    }
+
     /** {@code break} and {@code continue}. */
     private void loop(Task task, boolean breaking, int levels) {
-        int loops = (int) task.stack.stream().takeWhile(frame -> !(frame instanceof SubshellFrame))
+        int loops = (int) task.stack.stream().takeWhile(frame -> !(frame instanceof SubshellFrame || frame instanceof Frames.FunctionFrame))
                 .filter(frame -> frame instanceof Frames.LoopFrame).count();
         if (loops == 0) {
             return;
@@ -159,7 +237,7 @@ final class SimpleFrame extends Frame {
         try {
             return Parser.parse(source);
         } catch (ParseException e) {
-            throw new ShellError("sh: " + file + ": " + e.getMessage());
+            throw new ShellError("sh: " + file + ": line " + e.line() + ": " + e.getMessage());
         }
     }
 

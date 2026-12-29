@@ -43,4 +43,38 @@ public interface Host {
 
     /** @return false if that side already changed in this tick and the caller has to wait */
     boolean setRedstone(int side, int power);
+
+    /** A program in the library of the server. */
+    record Package(String name, String author, int version, String description, String script, boolean mine) {
+    }
+
+    /** @return the programs of the library, sorted, or null without network */
+    default @Nullable List<Package> packages() {
+        return null;
+    }
+
+    /** Publishes a program, or a new version of one of ours. @return an error message, or null */
+    default @Nullable String publish(String name, String description, String script) {
+        return "Network is unreachable";
+    }
+
+    /** Removes one of our programs from the library. @return an error message, or null */
+    default @Nullable String unpublish(String name) {
+        return "Network is unreachable";
+    }
+
+    /** @return the value of {@code hour time weather light players}, or null if there is no such sensor */
+    default @Nullable String sensor(String name) {
+        return null;
+    }
+
+    /** @return false if the computer beeped too recently and the caller has to wait */
+    default boolean beep(int tone) {
+        return true;
+    }
+
+    /** The clock of the world, in ticks; a day has 24000 and starts at six in the morning. */
+    default long clock() {
+        return 0;
+    }
 }

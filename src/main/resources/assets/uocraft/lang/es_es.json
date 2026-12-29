@@ -48,5 +48,21 @@
   "screen.uocraft.computer.empty_folder": "Carpeta vacía",
   "screen.uocraft.computer.save_hint": "Ctrl+S guarda",
   "screen.uocraft.computer.discard": "Sin guardar: cierra otra vez para descartar",
-  "screen.uocraft.computer.too_large": "El texto es demasiado largo para guardarlo"
+  "screen.uocraft.computer.too_large": "El texto es demasiado largo para guardarlo",
+  "screen.uocraft.computer.programs": "Programas",
+  "screen.uocraft.computer.rename": "Renombrar",
+  "screen.uocraft.computer.copy": "Copiar",
+  "screen.uocraft.computer.cut": "Cortar",
+  "screen.uocraft.computer.paste": "Pegar",
+  "screen.uocraft.computer.delete_warning": "Pulsa otra vez para borrar %s",
+  "screen.uocraft.computer.leave_unsaved": "Hay cambios sin guardar: Escape otra vez para salir",
+  "screen.uocraft.computer.error_line": "Línea %s:",
+  "screen.uocraft.computer.install": "Instalar",
+  "screen.uocraft.computer.publish": "Publicar",
+  "screen.uocraft.computer.remove": "Retirar",
+  "screen.uocraft.computer.no_programs": "No hay programas publicados",
+  "screen.uocraft.computer.script_file": "Archivo del script (Intro):",
+  "screen.uocraft.computer.description": "Descripción (Intro publica):",
+  "screen.uocraft.computer.install_hint": "Instalar copia a ~/bin; no lo ejecuta",
+  "screen.uocraft.computer.installed": "Instalado: escribe %s en la terminal"
 }

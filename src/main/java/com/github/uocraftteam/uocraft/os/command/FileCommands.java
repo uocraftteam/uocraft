@@ -2,12 +2,14 @@ package com.github.uocraftteam.uocraft.os.command;
 
 import com.github.uocraftteam.uocraft.os.ShellError;
 import com.github.uocraftteam.uocraft.os.fs.FileSystem;
+import com.github.uocraftteam.uocraft.os.kernel.Glob;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-final class FileCommands {
+public final class FileCommands {
     private FileCommands() {
     }
 
@@ -66,6 +68,7 @@ final class FileCommands {
                 }
             });
         });
+        Commands.add("find", FileCommands::find);
         Commands.add("cp", context -> transfer(context, false));
         Commands.add("mv", context -> transfer(context, true));
     }
@@ -86,6 +89,39 @@ final class FileCommands {
             }
         }
         return status;
+    }
+
+    private static int find(Context context) {
+        List<String> arguments = new ArrayList<>(context.arguments());
+        String start = !arguments.isEmpty() && !arguments.getFirst().startsWith("-") ? arguments.removeFirst() : ".";
+        String pattern = null;
+        if (arguments.size() == 2 && arguments.getFirst().equals("-name")) {
+            pattern = arguments.getLast();
+        } else if (!arguments.isEmpty()) {
+            context.error("usage: find [dir] [-name pattern]");
+            return 1;
+        }
+        String path = context.path(start);
+        if (!context.files().exists(path)) {
+            context.error(start + ": No such file or directory");
+            return 1;
+        }
+        find(context, path, start, pattern);
+        return 0;
+    }
+
+    /** The disk is small and its depth bounded, so this is done in one step. */
+    private static void find(Context context, String path, String shown, @Nullable String pattern) {
+        context.task().charge(1);
+        if (pattern == null || Glob.matches(pattern, FileSystem.name(path))) {
+            context.print(shown);
+        }
+        if (context.files().isDirectory(path)) {
+            for (String name : context.files().list(path)) {
+                find(context, (path.equals("/") ? "" : path) + "/" + name,
+                        (shown.endsWith("/") ? shown : shown + "/") + name, pattern);
+            }
+        }
     }
 
     private static int cd(Context context) {
@@ -192,37 +228,42 @@ final class FileCommands {
         }
         return each(context, operands.subList(0, operands.size() - 1), operand -> {
             String from = context.path(operand);
-            if (!files.exists(from)) {
-                throw new ShellError("No such file or directory");
-            }
-            String to = files.isDirectory(destination)
+            String to = files.isDirectory(destination) && files.exists(from)
                     ? (destination.equals("/") ? "" : destination) + "/" + FileSystem.name(from)
                     : destination;
-            if (to.equals(from) || to.startsWith(from + "/")) {
-                throw new ShellError("Cannot " + (move ? "move" : "copy") + " into itself");
-            }
-            if (files.isDirectory(from) && !move && !options.has('r')) {
-                throw new ShellError("-r not specified; omitting directory");
-            }
-            if (move && FileSystem.isReadOnly(from)) {
-                throw new ShellError("Read-only file system");
-            }
-            if (move && files.isFile(from) && !files.exists(to)) {
-                // Removed first, or a full disk would not allow renaming
-                String content = files.read(from);
-                files.remove(from);
-                try {
-                    files.write(to, content);
-                } catch (ShellError e) {
-                    files.write(from, content);
-                    throw e;
-                }
-                return;
-            }
-            copyTree(files, from, to);
-            if (move) {
-                removeTree(files, from);
-            }
+            transfer(files, from, to, move, options.has('r'));
         });
+    }
+
+    /** Copies or moves one file or directory to exactly that path. */
+    public static void transfer(FileSystem files, String from, String to, boolean move, boolean recursive) {
+        if (!files.exists(from)) {
+            throw new ShellError("No such file or directory");
+        }
+        if (to.equals(from) || to.startsWith(from + "/")) {
+            throw new ShellError("Cannot " + (move ? "move" : "copy") + " into itself");
+        }
+        if (files.isDirectory(from) && !move && !recursive) {
+            throw new ShellError("-r not specified; omitting directory");
+        }
+        if (move && FileSystem.isReadOnly(from)) {
+            throw new ShellError("Read-only file system");
+        }
+        if (move && files.isFile(from) && !files.exists(to)) {
+            // Removed first, or a full disk would not allow renaming
+            String content = files.read(from);
+            files.remove(from);
+            try {
+                files.write(to, content);
+            } catch (ShellError e) {
+                files.write(from, content);
+                throw e;
+            }
+            return;
+        }
+        copyTree(files, from, to);
+        if (move) {
+            removeTree(files, from);
+        }
     }
 }

@@ -44,15 +44,42 @@ On a table, the tower stays on top until you install the monitor; then it moves 
 
 ## The operating system
 
-A desktop with windows, Unix style. **Esc** closes it.
+A desktop with windows, Unix style. **Esc** closes it. Drag windows by their title, resize them from the edges or corners, and minimize or maximize them (also by double-clicking the title). When you open the computer again they are where you left them.
 
-- **Terminal** (up to 4): `help` lists the commands. There are files and folders, pipes `|`, redirections `>` and `>>`, variables, `if`, `while`, `for`, `$((...))`, `$(...)` and background jobs with `&`. **Ctrl+C** stops what is running and **Ctrl+D** ends the input.
-- **Editor**: write `.sh` scripts, save them with **Ctrl+S** and run them.
-- **Files** and **Processes**: browse the disk and end programs.
+- **Terminal** (up to 4): `help` lists the commands and `man command` explains each one. There are files and folders, pipes `|`, redirections `>` and `>>`, variables, `if`, `while`, `for`, `case`, functions, `$((...))`, `$(...)` and background jobs with `&`.
+- **Editor**: write `.sh` scripts with colours; a line with a syntax error is marked in red.
+- **Files**: open, create, rename, copy, move and delete (asks to confirm).
+- **Processes**: see and end programs.
+- **Programs**: the library of the server.
 
-What you write in `/etc/rc.local` runs every time the computer is loaded. Programs only advance while their part of the world is loaded and do not survive leaving the world. The disk is saved, but it is lost if you break the computer.
+| Keys | What they do |
+|---|---|
+| **Tab** (terminal) | Completes commands and paths; lists them if there are several |
+| **Ctrl+C** / **Ctrl+D** | Stops what is running / ends the input |
+| **Ctrl+L**, **Ctrl+A**, **Ctrl+E** | Clears, goes to the start or the end of the line |
+| **Ctrl+Shift+C** / **Ctrl+Shift+V** | Copies what the mouse selected / pastes (terminal) |
+| **Ctrl+C**, **X**, **V**, **A** (editor) | Copy, cut, paste and select all |
+| **Ctrl+Z** / **Ctrl+Y** (editor) | Undo and redo |
+| **Ctrl+S** / **Ctrl+R** (editor) | Save / save and run |
 
-### Network and redstone
+What you write in `/etc/rc.local` runs every time the computer is loaded. Programs only advance while their part of the world is loaded and do not survive leaving the world. A computer keeps running even if you take out its monitor, keyboard or mouse.
+
+The disk is kept if you break the computer, in any game mode: the item remembers it and it comes back when placed. The world keeps at most 256 disks of computers and servers that are not placed.
+
+### Writing scripts
+
+```sh
+greet() {
+  local who=${1:-world}
+  echo "hello $who"
+}
+case $(sensor weather) in
+  rain|thunder) greet umbrella ;;
+  *) greet ;;
+esac
+```
+
+### Network, redstone and sensors
 
 | Command | What it does |
 |---|---|
@@ -62,14 +89,39 @@ What you write in `/etc/rc.local` runs every time the computer is loaded. Progra
 | `recv 7` | Waits for a message on port 7 (`-s` tells who sent it) |
 | `redstone get back` | Reads the signal on a side |
 | `redstone set back 15` | Emits a signal (0 to 15) |
+| `sensor` | Time, weather, light and how many players are within 8 blocks |
+| `beep 12` | Plays a note (0 to 24), at most twice a second |
 
 The sides are `front`, `back`, `left`, `right`, `top`, `bottom` (as seen by whoever looks at the screen) and `north`, `south`, `east`, `west`.
 
-There are three scripts in `/usr/share/examples`: `chat.sh`, `switch.sh` (a remote redstone switch) and `clock.sh` (a clock). For instance, `sh /usr/share/examples/chat.sh`.
+### Scheduled tasks
+
+Each line of `/etc/crontab` is `every SECONDS command` or `at HH:MM command` (time of the world). What they print goes to `/tmp/cron.log`. There are 8 lines at most.
+
+```sh
+echo 'at 09:00 sh /usr/share/examples/bell.sh' > /etc/crontab
+```
+
+### Sharing programs
+
+The computers of one server share a library: the **Programs** window or the `pkg` command.
+
+| Command | What it does |
+|---|---|
+| `pkg list` | What is published |
+| `pkg publish greet.sh says hello` | Publishes or updates a script, with its description |
+| `pkg install greet` | Copies it to `~/bin`; then run it by typing `greet` |
+| `pkg remove greet` | Removes it from the library |
+
+Installing never runs anything. Only the computer that published a program can update or remove it. The library holds 32 programs of 4 KB, 8 per computer.
+
+### Examples
+
+In `/usr/share/examples`: `chat.sh`, `switch.sh` (a remote redstone switch), `clock.sh` (a clock), `bell.sh` (school bell), `night.sh` (a light that turns on at night) and `welcome.sh` (greets whoever comes close).
 
 ### Limits
 
-Each file holds 8 KB, each disk 128 files and 64 KB, and each computer 16 processes. An endless loop only slows itself down.
+Each file holds 8 KB, each disk 128 files and 64 KB, and each computer 16 processes and 32 functions. An endless loop only slows itself down.
 
 ## Server
 
@@ -84,7 +136,7 @@ A computer has network if one of these is true:
 
 So a single server at the end of a bench connects all its computers. If a table is turned, the row ends there.
 
-Only computers joined to the **same** server see each other. If several conditions hold, the card wins, then the server behind, then the one by the table. If you break the server, the links and the messages it was keeping are lost.
+Only computers joined to the **same** server see each other. If several conditions hold, the card wins, then the server behind, then the one by the table. If you break the server the links are lost, but the item keeps its programs and messages for when you place it again.
 
 ### Network card
 

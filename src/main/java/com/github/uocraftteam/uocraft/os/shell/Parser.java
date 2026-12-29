@@ -9,7 +9,7 @@ import java.util.Set;
 
 /** Turns source into a {@link Node} tree. */
 public final class Parser {
-    private static final Set<String> CLOSERS = Set.of("then", "elif", "else", "fi", "do", "done", "}");
+    private static final Set<String> CLOSERS = Set.of("then", "elif", "else", "fi", "do", "done", "esac", "}");
 
     private final Lexer lexer;
     private Lexer.@Nullable Token peeked;
@@ -21,7 +21,7 @@ public final class Parser {
 
     public static Node.Seq parse(String source) {
         if (source.length() > Limits.MAX_SOURCE) {
-            throw new ParseException("script too long", false);
+            throw new ParseException("script too long", false, 1);
         }
         Parser parser = new Parser(new Lexer(source.replace("\r", "")));
         Node.Seq script = parser.list();
@@ -60,10 +60,10 @@ public final class Parser {
     private ParseException unexpected() {
         Lexer.Token token = peek();
         if (token.isEnd()) {
-            return new ParseException("unexpected end of file", true);
+            return new ParseException("unexpected end of file", true, lexer.line(lexer.source.stripTrailing().length()));
         }
         String text = lexer.source.substring(token.start(), token.end());
-        return new ParseException("syntax error near unexpected token '" + (text.equals("\n") ? "newline" : text) + "'", false);
+        return new ParseException("syntax error near unexpected token '" + (text.equals("\n") ? "newline" : text) + "'", false, lexer.line(token.start()));
     }
 
     private void expect(String operator) {
@@ -93,7 +93,7 @@ public final class Parser {
             skipNewlines();
             Lexer.Token first = peek();
             String keyword = peekKeyword();
-            if (first.isEnd() || first.is(")") || keyword != null && CLOSERS.contains(keyword)) {
+            if (first.isEnd() || first.is(")") || first.is(";;") || keyword != null && CLOSERS.contains(keyword)) {
                 break;
             }
             Node node = andOr();
@@ -145,7 +145,7 @@ public final class Parser {
             stages.add(command());
         }
         if (stages.size() > Limits.MAX_PIPELINE) {
-            throw new ParseException("pipeline too long", false);
+            throw new ParseException("pipeline too long", false, lexer.line(lastEnd));
         }
         return stages.size() == 1 && !negated ? stages.getFirst() : new Node.Pipeline(stages, negated);
     }
@@ -161,7 +161,7 @@ public final class Parser {
             lexer.depth--;
         } else if (keyword != null) {
             compound = switch (keyword) {
-                case "if", "while", "until", "for", "{" -> compound(keyword);
+                case "if", "while", "until", "for", "{", "case", "function" -> compound(keyword);
                 default -> null;
             };
             if (compound == null && CLOSERS.contains(keyword)) {
@@ -188,6 +188,19 @@ public final class Parser {
                 yield new Node.While(condition, doBlock(), keyword.equals("until"));
             }
             case "for" -> forLoop();
+            case "case" -> caseOf();
+            case "function" -> {
+                String name = peekKeyword();
+                if (name == null || !Lexer.isName(name)) {
+                    throw unexpected();
+                }
+                take();
+                if (peek().is("(")) {
+                    take();
+                    expect(")");
+                }
+                yield function(name);
+            }
             default -> {
                 Node inside = body();
                 keyword("}");
@@ -240,6 +253,49 @@ public final class Parser {
         return new Node.For(variable, words, doBlock());
     }
 
+    private Node caseOf() {
+        if (peek().word() == null) {
+            throw unexpected();
+        }
+        Word subject = take().word();
+        skipNewlines();
+        keyword("in");
+        skipNewlines();
+        List<Node.Arm> arms = new ArrayList<>();
+        while (!"esac".equals(peekKeyword())) {
+            if (peek().is("(")) {
+                take();
+            }
+            List<Word> patterns = new ArrayList<>();
+            do {
+                if (peek().is("|")) {
+                    take();
+                }
+                if (peek().word() == null) {
+                    throw unexpected();
+                }
+                patterns.add(take().word());
+            } while (peek().is("|"));
+            expect(")");
+            arms.add(new Node.Arm(patterns, list()));
+            if (!peek().is(";;")) {
+                break;
+            }
+            take();
+            skipNewlines();
+        }
+        keyword("esac");
+        return new Node.Case(subject, arms);
+    }
+
+    private Node function(String name) {
+        skipNewlines();
+        if (!peek().is("(") && !"{".equals(peekKeyword())) {
+            throw unexpected();
+        }
+        return new Node.Function(name, command());
+    }
+
     private Node doBlock() {
         keyword("do");
         Node body = body();
@@ -279,6 +335,18 @@ public final class Parser {
             Word word = peek().word();
             if (word != null) {
                 take();
+                if (words.isEmpty() && assigns.isEmpty() && redirects.isEmpty() && peek().is("(")) {
+                    String name = word.literal();
+                    if (name == null || !Lexer.isName(name)) {
+                        throw unexpected();
+                    }
+                    take();
+                    expect(")");
+                    lexer.enter();
+                    Node function = function(name);
+                    lexer.depth--;
+                    return function;
+                }
                 Node.Assign assign = words.isEmpty() ? assignment(word) : null;
                 if (assign != null) {
                     assigns.add(assign);

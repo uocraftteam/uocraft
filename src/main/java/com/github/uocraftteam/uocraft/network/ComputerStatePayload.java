@@ -8,6 +8,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -15,12 +16,55 @@ import java.util.List;
 public record ComputerStatePayload(BlockPos pos, boolean open, String hostname, boolean online, List<String> peers,
                                    List<Term> terminals, List<Process> processes, List<String> history)
         implements CustomPacketPayload {
-    public record Term(int id, String screen, boolean busy) {
+    /**
+     * A terminal. {@code screen} is the text that ends at position {@code written}, counted since the screen was
+     * cleared for the {@code generation}th time; {@code length} is how long the whole screen is. When less than that
+     * is sent, the rest is what the receiver already had, see {@link #merge}.
+     */
+    public record Term(int id, int generation, long written, int length, String screen, boolean busy) {
+        public Term(int id, int generation, long written, String screen, boolean busy) {
+            this(id, generation, written, screen.length(), screen, busy);
+        }
+
         private static final StreamCodec<ByteBuf, Term> CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, Term::id,
+                ByteBufCodecs.VAR_INT, Term::generation,
+                ByteBufCodecs.VAR_LONG, Term::written,
+                ByteBufCodecs.VAR_INT, Term::length,
                 ByteBufCodecs.stringUtf8(Limits.SCROLLBACK), Term::screen,
                 ByteBufCodecs.BOOL, Term::busy,
                 Term::new);
+
+        /** Only what was written after that position. */
+        public Term since(long position) {
+            int fresh = (int) Math.clamp(written - position, 0, screen.length());
+            return new Term(id, generation, written, length, screen.substring(screen.length() - fresh), busy);
+        }
+
+        /** The whole screen, given what was there before. */
+        public Term merge(@Nullable Term old) {
+            if (screen.length() >= length) {
+                return this;
+            }
+            String text = screen;
+            if (old != null && old.generation == generation) {
+                long start = written - screen.length();
+                int kept = (int) Math.clamp(old.screen.length() - (old.written - start), 0, old.screen.length());
+                text = old.screen.substring(0, kept) + screen;
+                text = text.substring(Math.max(0, text.length() - length));
+            }
+            return new Term(id, generation, written, text, busy);
+        }
+    }
+
+    /** This state with whole screens, given the previous one. */
+    public ComputerStatePayload merge(@Nullable ComputerStatePayload old) {
+        List<Term> merged = terminals.stream()
+                .map(term -> term.merge(old == null ? null : old.terminals.stream()
+                        .filter(before -> before.id == term.id)
+                        .findFirst().orElse(null)))
+                .toList();
+        return new ComputerStatePayload(pos, open, hostname, online, peers, merged, processes, history);
     }
 
     public record Process(int pid, int tty, String command) {

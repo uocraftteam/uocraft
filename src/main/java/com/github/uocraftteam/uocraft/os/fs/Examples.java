@@ -61,6 +61,57 @@ final class Examples {
             done
             """;
 
+    private static final String BELL = """
+            #!/bin/sh
+            # School bell: rings and powers redstone when it is called.
+            #   sh bell.sh [side]
+            # To ring every day at 9:00 and 14:00 add to /etc/crontab:
+            #   at 09:00 sh /usr/share/examples/bell.sh
+            #   at 14:00 sh /usr/share/examples/bell.sh
+            side=${1:-back}
+            ring() {
+              local tone
+              for tone in 12 16 19 24; do
+                beep $tone
+              done
+            }
+            redstone set $side 15
+            ring
+            sleep 2
+            redstone set $side 0
+            echo "bell at $(sensor time)"
+            """;
+
+    private static final String NIGHT = """
+            #!/bin/sh
+            # A light that turns on at night. Put a redstone lamp on one side.
+            #   sh night.sh [side] &
+            side=${1:-back}
+            while true; do
+              case $(sensor hour) in
+                19|2?|0|1|2|3|4|5) redstone set $side 15 ;;
+                *) redstone set $side 0 ;;
+              esac
+              sleep 10
+            done
+            """;
+
+    private static final String WELCOME = """
+            #!/bin/sh
+            # Greets with a beep when somebody comes close.
+            #   sh welcome.sh
+            before=0
+            while true; do
+              now=$(sensor players)
+              if [ $now -gt $before ]; then
+                beep 19
+                echo "Welcome! ($now nearby)"
+              fi
+              before=$now
+              sleep 1
+            done
+            """;
+
     private Examples() {
     }
 
@@ -68,5 +119,8 @@ final class Examples {
         nodes.put("/usr/share/examples/chat.sh", CHAT);
         nodes.put("/usr/share/examples/switch.sh", SWITCH);
         nodes.put("/usr/share/examples/clock.sh", CLOCK);
+        nodes.put("/usr/share/examples/bell.sh", BELL);
+        nodes.put("/usr/share/examples/night.sh", NIGHT);
+        nodes.put("/usr/share/examples/welcome.sh", WELCOME);
     }
 }

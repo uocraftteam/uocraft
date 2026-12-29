@@ -6,7 +6,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -18,13 +18,14 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
  * The network around a server: which computers have joined and the messages waiting for each of them.
  * Messages are kept here so that they also reach a computer whose chunk is not loaded.
  */
-public final class ServerBlockEntity extends BlockEntity {
+public final class ServerBlockEntity extends DataBlockEntity {
     private record Member(UUID id, BlockPos pos, String host) {
         private static final Codec<Member> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("id").forGetter(Member::id),
@@ -42,6 +43,19 @@ public final class ServerBlockEntity extends BlockEntity {
         ).apply(instance, Queued::new));
     }
 
+    private record Stored(String name, UUID owner, String author, int version, String description, String script) {
+        private static final Codec<Stored> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("name").forGetter(Stored::name),
+                UUIDUtil.CODEC.fieldOf("owner").forGetter(Stored::owner),
+                Codec.STRING.fieldOf("author").forGetter(Stored::author),
+                Codec.INT.fieldOf("version").forGetter(Stored::version),
+                Codec.STRING.fieldOf("description").forGetter(Stored::description),
+                Codec.STRING.fieldOf("script").forGetter(Stored::script)
+        ).apply(instance, Stored::new));
+    }
+
+    /** The library of programs, by name. */
+    private final Map<String, Stored> packages = new TreeMap<>();
     private final Map<UUID, Member> members = new LinkedHashMap<>();
     private final Map<UUID, Map<Integer, Deque<Queued>>> queues = new LinkedHashMap<>();
 
@@ -159,6 +173,54 @@ public final class ServerBlockEntity extends BlockEntity {
         return message == null ? null : new Host.Message(message.from, message.text);
     }
 
+    public List<Host.Package> packages(UUID asking) {
+        return packages.values().stream()
+                .map(program -> new Host.Package(program.name, program.author, program.version, program.description,
+                        program.script, program.owner.equals(asking)))
+                .toList();
+    }
+
+    /** Callers check the name, the description and the script. @return an error message, or null */
+    public @Nullable String publish(UUID owner, String author, String name, String description, String script) {
+        Stored old = packages.get(name);
+        if (old != null && !old.owner.equals(owner)) {
+            return name + ": only its author (" + old.author + ") can change it";
+        }
+        if (old == null && packages.size() >= Limits.MAX_PACKAGES) {
+            return "the library is full";
+        }
+        if (old == null && packages.values().stream().filter(program -> program.owner.equals(owner)).count()
+                >= Limits.MAX_PACKAGES_PER_AUTHOR) {
+            return "you already have " + Limits.MAX_PACKAGES_PER_AUTHOR + " programs here";
+        }
+        packages.put(name, new Stored(name, owner, author, old == null ? 1 : old.version + 1, description, script));
+        setChanged();
+        return null;
+    }
+
+    public @Nullable String unpublish(UUID owner, String name) {
+        Stored old = packages.get(name);
+        if (old == null) {
+            return name + ": no such program";
+        }
+        if (!old.owner.equals(owner)) {
+            return name + ": only its author (" + old.author + ") can remove it";
+        }
+        packages.remove(name);
+        setChanged();
+        return null;
+    }
+
+    @Override
+    protected boolean hasData() {
+        return !packages.isEmpty() || !queues.isEmpty();
+    }
+
+    @Override
+    protected void forgetPlace(CompoundTag data) {
+        data.remove("members");
+    }
+
     @Override
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
         super.preRemoveSideEffects(pos, state);
@@ -175,6 +237,8 @@ public final class ServerBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        output.store("uuid", UUIDUtil.CODEC, id);
+        output.store("packages", Stored.CODEC.listOf(), List.copyOf(packages.values()));
         output.store("members", Member.CODEC.listOf(), List.copyOf(members.values()));
         List<Queued> messages = new ArrayList<>();
         queues.values().forEach(ports -> ports.values().forEach(messages::addAll));
@@ -186,6 +250,10 @@ public final class ServerBlockEntity extends BlockEntity {
         super.loadAdditional(input);
         members.clear();
         queues.clear();
+        packages.clear();
+        id = input.read("uuid", UUIDUtil.CODEC).orElse(id);
+        input.read("packages", Stored.CODEC.listOf()).orElse(List.of())
+                .forEach(program -> packages.put(program.name, program));
         input.read("members", Member.CODEC.listOf()).orElse(List.of()).forEach(member -> members.put(member.id, member));
         input.read("messages", Queued.CODEC.listOf()).orElse(List.of()).forEach(this::enqueue);
     }

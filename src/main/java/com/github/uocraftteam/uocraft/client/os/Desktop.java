@@ -32,6 +32,7 @@ public final class Desktop {
     private final java.util.Set<Integer> closing = new java.util.HashSet<>();
     private @Nullable String notice;
     private int noticeTicks;
+    private boolean good;
 
     private Desktop(ComputerStatePayload state) {
         this.pos = state.pos();
@@ -75,7 +76,7 @@ public final class Desktop {
     }
 
     public void update(ComputerStatePayload update) {
-        state = update;
+        state = update.merge(state);
         // A window for each terminal, and none for those that are gone
         windows.removeIf(window -> window instanceof TerminalWindow terminal
                 && update.terminals().stream().noneMatch(term -> term.id() == terminal.id));
@@ -96,13 +97,30 @@ public final class Desktop {
 
     public void reply(ComputerReplyPayload reply) {
         if (reply.kind() == ComputerReplyPayload.Kind.ERROR) {
-            notice = reply.path() + ": " + reply.content();
+            good = false;
+            notice = reply.path().isEmpty() ? reply.content() : reply.path() + ": " + reply.content();
             noticeTicks = 100;
         }
         List.copyOf(windows).forEach(window -> window.reply(reply));
     }
 
+    boolean unsaved() {
+        return windows.stream().anyMatch(Window::unsaved);
+    }
+
+    /** A notice that is good news. */
+    void tell(String message) {
+        notice = message;
+        noticeTicks = 100;
+        good = true;
+    }
+
+    boolean goodNews() {
+        return good;
+    }
+
     void warn(String message) {
+        good = false;
         notice = message;
         noticeTicks = 80;
     }
@@ -139,8 +157,8 @@ public final class Desktop {
             window.height = height;
             return;
         }
-        window.width = Math.min(window.width, width);
-        window.height = Math.min(window.height, height);
+        window.width = Math.min(Math.max(window.width, window.app.minWidth), width);
+        window.height = Math.min(Math.max(window.height, window.app.minHeight), height);
         window.x = Math.clamp(window.x, Screens.MARGIN, Screens.MARGIN + width - window.width);
         window.y = Math.clamp(window.y, Screens.MARGIN, Screens.MARGIN + height - window.height);
     }
@@ -148,16 +166,29 @@ public final class Desktop {
     void add(Window window) {
         // In a cascade, so that no window hides another completely
         int step = opened++ % 5;
-        window.x = Screens.MARGIN + 54 + step * 14;
+        window.x = Screens.MARGIN + Screens.ICON_COLUMN + 2 + step * 14;
         window.y = Screens.MARGIN + 6 + step * 14;
         clamp(window);
         windows.add(window);
     }
 
     void focus(Window window) {
+        window.minimized = false;
         if (windows.remove(window)) {
             windows.add(window);
         }
+    }
+
+    void minimize(Window window) {
+        window.minimized = true;
+        if (windows.remove(window)) {
+            windows.addFirst(window);
+        }
+    }
+
+    /** The window that gets the keyboard, or null. */
+    @Nullable Window focused() {
+        return windows.isEmpty() || windows.getLast().minimized ? null : windows.getLast();
     }
 
     void close(Window window) {
@@ -175,6 +206,7 @@ public final class Desktop {
     void launch(App app) {
         if (app == App.TERMINAL) {
             if (state.terminals().size() >= com.github.uocraftteam.uocraft.os.Limits.MAX_TERMINALS) {
+                good = false;
                 notice = Draw.text("too_many");
                 noticeTicks = 60;
             } else {
@@ -194,6 +226,7 @@ public final class Desktop {
         add(switch (app) {
             case EDITOR -> new EditorWindow(this, null);
             case FILES -> new FilesWindow(this);
+            case PACKAGES -> new PackagesWindow(this);
             default -> new MonitorWindow(this);
         });
     }

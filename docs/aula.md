@@ -44,15 +44,42 @@ Sobre una mesa, la torre se queda encima hasta que instalas el monitor; entonces
 
 ## El sistema operativo
 
-Un escritorio con ventanas, al estilo Unix. Se cierra con **Esc**.
+Un escritorio con ventanas, al estilo Unix. Se cierra con **Esc**. Las ventanas se arrastran por el título, se redimensionan por los bordes o las esquinas, y se minimizan o maximizan (también con doble clic en el título). Al volver a abrir el ordenador siguen donde estaban.
 
-- **Terminal** (hasta 4): `help` lista los comandos. Hay ficheros y carpetas, tuberías `|`, redirecciones `>` y `>>`, variables, `if`, `while`, `for`, `$((...))`, `$(...)` y tareas en segundo plano con `&`. **Ctrl+C** corta lo que se está ejecutando y **Ctrl+D** termina la entrada.
-- **Editor**: escribe scripts `.sh`, guárdalos con **Ctrl+S** y ejecútalos.
-- **Archivos** y **Procesos**: para moverte por el disco y terminar programas.
+- **Terminal** (hasta 4): `help` lista los comandos y `man comando` explica cada uno. Hay ficheros y carpetas, tuberías `|`, redirecciones `>` y `>>`, variables, `if`, `while`, `for`, `case`, funciones, `$((...))`, `$(...)` y tareas en segundo plano con `&`.
+- **Editor**: escribe scripts `.sh` con colores, y marca en rojo la línea con un error de sintaxis.
+- **Archivos**: abrir, crear, renombrar, copiar, mover y borrar (pide confirmación).
+- **Procesos**: ver y terminar programas.
+- **Programas**: la biblioteca del servidor.
 
-Lo que escribas en `/etc/rc.local` se ejecuta cada vez que el ordenador se carga. Los programas solo avanzan mientras su zona del mundo está cargada y no sobreviven a salir del mundo. El disco sí se guarda, pero se pierde si rompes el ordenador.
+| Teclas | Qué hacen |
+|---|---|
+| **Tab** (terminal) | Completa órdenes y rutas; si hay varias, las lista |
+| **Ctrl+C** / **Ctrl+D** | Corta lo que se ejecuta / termina la entrada |
+| **Ctrl+L**, **Ctrl+A**, **Ctrl+E** | Limpia, va al principio o al final de la línea |
+| **Ctrl+Mayús+C** / **Ctrl+Mayús+V** | Copia lo seleccionado con el ratón / pega (terminal) |
+| **Ctrl+C**, **X**, **V**, **A** (editor) | Copiar, cortar, pegar y seleccionar todo |
+| **Ctrl+Z** / **Ctrl+Y** (editor) | Deshacer y rehacer |
+| **Ctrl+S** / **Ctrl+R** (editor) | Guardar / guardar y ejecutar |
 
-### Red y redstone
+Lo que escribas en `/etc/rc.local` se ejecuta cada vez que el ordenador se carga. Los programas solo avanzan mientras su zona del mundo está cargada y no sobreviven a salir del mundo. Un ordenador sigue ejecutando aunque le quites el monitor, el teclado o el ratón.
+
+El disco se conserva si rompes el ordenador, en cualquier modo de juego: el objeto lo recuerda y al colocarlo vuelve. El mundo guarda como mucho 256 discos de ordenadores y servidores sin colocar.
+
+### Escribir scripts
+
+```sh
+saluda() {
+  local quien=${1:-mundo}
+  echo "hola $quien"
+}
+case $(sensor weather) in
+  rain|thunder) saluda paraguas ;;
+  *) saluda ;;
+esac
+```
+
+### Red, redstone y sensores
 
 | Comando | Qué hace |
 |---|---|
@@ -62,14 +89,39 @@ Lo que escribas en `/etc/rc.local` se ejecuta cada vez que el ordenador se carga
 | `recv 7` | Espera un mensaje del puerto 7 (`-s` dice quién lo envía) |
 | `redstone get back` | Lee la señal de un lado |
 | `redstone set back 15` | Emite señal (0 a 15) |
+| `sensor` | Hora, tiempo, luz y cuántos jugadores hay a menos de 8 bloques |
+| `beep 12` | Toca una nota (0 a 24), dos veces por segundo como mucho |
 
 Los lados son `front`, `back`, `left`, `right`, `top`, `bottom` (vistos desde quien mira la pantalla) y `north`, `south`, `east`, `west`.
 
-En `/usr/share/examples` hay tres scripts: `chat.sh`, `switch.sh` (un interruptor de redstone a distancia) y `clock.sh` (un reloj). Por ejemplo, `sh /usr/share/examples/chat.sh`.
+### Tareas programadas
+
+Cada línea de `/etc/crontab` es `every SEGUNDOS comando` o `at HH:MM comando` (hora del mundo). Lo que impriman va a `/tmp/cron.log`. Hay 8 líneas como máximo.
+
+```sh
+echo 'at 09:00 sh /usr/share/examples/bell.sh' > /etc/crontab
+```
+
+### Compartir programas
+
+Los ordenadores de un mismo servidor comparten una biblioteca: ventana **Programas** o comando `pkg`.
+
+| Comando | Qué hace |
+|---|---|
+| `pkg list` | Lo que hay publicado |
+| `pkg publish saludo.sh saluda` | Publica o actualiza un script, con su descripción |
+| `pkg install saludo` | Lo copia a `~/bin`; después se ejecuta escribiendo `saludo` |
+| `pkg remove saludo` | Lo retira de la biblioteca |
+
+Instalar no ejecuta nada. Solo el ordenador que publicó un programa puede actualizarlo o retirarlo. Caben 32 programas de 4 KB, 8 por ordenador.
+
+### Ejemplos
+
+En `/usr/share/examples`: `chat.sh`, `switch.sh` (interruptor de redstone a distancia), `clock.sh` (reloj), `bell.sh` (timbre de clase), `night.sh` (luz que se enciende de noche) y `welcome.sh` (saluda a quien se acerca).
 
 ### Límites
 
-Cada fichero admite 8 KB, cada disco 128 ficheros y 64 KB, y cada ordenador 16 procesos. Un bucle sin fin solo se ralentiza a sí mismo.
+Cada fichero admite 8 KB, cada disco 128 ficheros y 64 KB, y cada ordenador 16 procesos y 32 funciones. Un bucle sin fin solo se ralentiza a sí mismo.
 
 ## Servidor
 
@@ -84,7 +136,7 @@ Un ordenador tiene red si se cumple una de estas cosas:
 
 Así, un solo servidor al final de una bancada conecta todos sus ordenadores. Si una mesa está girada, la bancada se corta ahí.
 
-Solo se ven entre sí los ordenadores unidos al **mismo** servidor. Si se dan varias condiciones, manda la tarjeta, después el servidor de detrás y por último el de la mesa. Si rompes el servidor, se pierden el enlace y los mensajes que guardaba.
+Solo se ven entre sí los ordenadores unidos al **mismo** servidor. Si se dan varias condiciones, manda la tarjeta, después el servidor de detrás y por último el de la mesa. Si rompes el servidor se pierde el enlace, pero el objeto conserva sus programas y mensajes para cuando lo vuelvas a colocar.
 
 ### Tarjeta de red
 

@@ -8,6 +8,7 @@ import com.github.uocraftteam.uocraft.item.ModDataComponents;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import com.github.uocraftteam.uocraft.network.ComputerActionPayload;
 import com.github.uocraftteam.uocraft.network.ComputerReplyPayload;
+import com.github.uocraftteam.uocraft.network.ComputerStatePayload;
 import com.github.uocraftteam.uocraft.network.ServerActions;
 import com.github.uocraftteam.uocraft.os.Limits;
 import com.github.uocraftteam.uocraft.os.kernel.Kernel;
@@ -15,12 +16,19 @@ import com.github.uocraftteam.uocraft.os.kernel.Terminal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.common.util.FakePlayer;
+
+import java.util.UUID;
 
 import static com.github.uocraftteam.uocraft.gametest.TestSupport.*;
 
@@ -42,6 +50,12 @@ final class NetworkTests {
         ModGameTests.add("network/example_scripts_work", NetworkTests::examples);
         ModGameTests.add("network/computer_and_server_are_saved", NetworkTests::saving);
         ModGameTests.add("network/requests_of_players_are_checked", NetworkTests::requests);
+        ModGameTests.add("network/library_of_the_server", NetworkTests::library);
+        ModGameTests.add("network/broken_computers_keep_their_disk", NetworkTests::keptDisk);
+        ModGameTests.add("network/broken_servers_keep_their_data", NetworkTests::keptServer);
+        ModGameTests.add("network/sensors_read_the_world", NetworkTests::sensors);
+        ModGameTests.add("network/screens_are_sent_in_pieces", NetworkTests::pieces);
+        ModGameTests.add("network/data_of_the_previous_version_loads", NetworkTests::previousFormat);
     }
 
     private static ComputerBlockEntity computer(GameTestHelper helper, BlockPos pos) {
@@ -289,6 +303,170 @@ final class NetworkTests {
 
         helper.setBlock(FIRST, state(helper, FIRST).setValue(ComputerBlock.MOUSE, false));
         helper.assertTrue(ServerActions.apply(write, player) == null, "without a mouse the computer cannot be used");
+        helper.succeed();
+    }
+
+    private static ComputerReplyPayload ask(FakePlayer player, ComputerBlockEntity computer,
+                                            ComputerActionPayload.Action action, String text, String content) {
+        return ServerActions.apply(new ComputerActionPayload(computer.getBlockPos(), action, 0, text, content), player);
+    }
+
+    private static void library(GameTestHelper helper) {
+        placeNetwork(helper);
+        type(helper, FIRST, "echo 'echo hello from alpha' > hello.sh; pkg publish hello.sh greets");
+        contains(helper, type(helper, SECOND, "pkg list"), "hello v1 (alpha) greets\n");
+        contains(helper, type(helper, SECOND, "pkg remove hello"), "only its author");
+        contains(helper, type(helper, SECOND, "echo 'echo mine' > hello.sh; pkg publish hello.sh"), "only its author");
+        contains(helper, type(helper, FIRST, "pkg publish hello.sh greets again; pkg list"), "hello v2 (alpha) greets again\n");
+        type(helper, SECOND, "rm hello.sh; pkg install hello");
+        contains(helper, type(helper, SECOND, "hello"), "\nhello from alpha\n");
+
+        ServerBlockEntity server = helper.getBlockEntity(SERVER, ServerBlockEntity.class);
+        UUID author = UUID.randomUUID();
+        for (int i = 0; i < Limits.MAX_PACKAGES_PER_AUTHOR; i++) {
+            helper.assertTrue(server.publish(author, "x", "p" + i, "", ":") == null, "published");
+        }
+        helper.assertTrue(server.publish(author, "x", "onemore", "", ":") != null, "limit per author");
+
+        ComputerBlockEntity second = computer(helper, SECOND);
+        FakePlayer player = player(helper, GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(second.getBlockPos().south()));
+        var listed = ask(player, second, ComputerActionPayload.Action.PACKAGES, "", "");
+        helper.assertValueEqual(listed.kind(), ComputerReplyPayload.Kind.PACKAGES, "library");
+        contains(helper, listed.content(), "hello\talpha\t2\t0\tgreets again");
+        helper.assertValueEqual(ask(player, second, ComputerActionPayload.Action.UNPUBLISH, "hello", "").kind(),
+                ComputerReplyPayload.Kind.ERROR, "not the author");
+        helper.assertValueEqual(ask(player, second, ComputerActionPayload.Action.PUBLISH, "/usr/none", "").kind(),
+                ComputerReplyPayload.Kind.ERROR, "no such script");
+
+        // Renaming and copying from the files window
+        ask(player, second, ComputerActionPayload.Action.WRITE, "a", "text");
+        helper.assertValueEqual(ask(player, second, ComputerActionPayload.Action.MOVE, "a", "b").kind(),
+                ComputerReplyPayload.Kind.SAVED, "moved");
+        ask(player, second, ComputerActionPayload.Action.COPY, "b", "c");
+        helper.assertValueEqual(second.kernel().files().read("/home/student/c"), "text", "copied");
+        helper.assertValueEqual(ask(player, second, ComputerActionPayload.Action.COPY, "b", "c").kind(),
+                ComputerReplyPayload.Kind.ERROR, "not over another file");
+
+        second.setLink(null);
+        helper.assertValueEqual(ask(player, second, ComputerActionPayload.Action.PACKAGES, "", "").kind(),
+                ComputerReplyPayload.Kind.ERROR, "without network");
+        contains(helper, type(helper, SECOND, "pkg install hello"), "Network is unreachable");
+        helper.succeed();
+    }
+
+    private static ItemStack droppedStack(GameTestHelper helper, Item item) {
+        return helper.getLevel()
+                .getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(POS)).inflate(4))
+                .stream()
+                .map(ItemEntity::getItem)
+                .filter(stack -> stack.is(item))
+                .findFirst().orElse(ItemStack.EMPTY)
+                .copy();
+    }
+
+    private static void keptDisk(GameTestHelper helper) {
+        for (GameType mode : new GameType[]{GameType.SURVIVAL, GameType.CREATIVE}) {
+            clearDrops(helper);
+            helper.setBlock(FIRST, Blocks.AIR);
+            FakePlayer player = player(helper, mode);
+            hold(player, new ItemStack(ModBlocks.COMPUTER.get()));
+            placeHeld(helper, player);
+            type(helper, FIRST, "echo precious > notes; hostname keeper");
+            UUID id = computer(helper, FIRST).diskId();
+            hold(player, ItemStack.EMPTY);
+            breakBlock(helper, player, FIRST);
+            ItemStack item = droppedStack(helper, ModBlocks.COMPUTER.get().asItem());
+            helper.assertTrue(id.equals(item.get(ModDataComponents.DISK_ID.get())), mode + ": the item has the identifier " + id + " in " + item + " " + item.getComponentsPatch()
+                    + " " + dropped(helper, ModBlocks.COMPUTER.get().asItem()));
+            helper.assertTrue(!item.getComponentsPatch().toString().contains("precious"), "and nothing else");
+            clearDrops(helper);
+
+            ItemStack copy = item.copy();
+            hold(player, item);
+            placeHeld(helper, player);
+            helper.assertValueEqual(computer(helper, FIRST).kernel().files().read("/home/student/notes"), "precious\n", "disk");
+            helper.assertValueEqual(computer(helper, FIRST).hostname(), "keeper", "name");
+            helper.setBlock(FIRST, Blocks.AIR);
+
+            // A copy of the item made while the disk is in use does not duplicate it
+            clearDrops(helper);
+            helper.setBlock(FIRST, Blocks.AIR);
+        }
+        // A computer with nothing on it drops an item like a new one
+        FakePlayer player = player(helper, GameType.SURVIVAL);
+        clearDrops(helper);
+        hold(player, new ItemStack(ModBlocks.COMPUTER.get()));
+        placeHeld(helper, player);
+        hold(player, ItemStack.EMPTY);
+        breakBlock(helper, player, FIRST);
+        helper.assertTrue(ItemStack.isSameItemSameComponents(droppedStack(helper, ModBlocks.COMPUTER.get().asItem()),
+                new ItemStack(ModBlocks.COMPUTER.get())), "stacks with new ones");
+        helper.succeed();
+    }
+
+    private static void keptServer(GameTestHelper helper) {
+        placeNetwork(helper);
+        type(helper, FIRST, "echo ':' > keep.sh; pkg publish keep.sh; send beta 4 later");
+        ServerBlockEntity server = helper.getBlockEntity(SERVER, ServerBlockEntity.class);
+        var data = server.collectComponents();
+        UUID id = data.get(ModDataComponents.DISK_ID.get());
+        helper.assertTrue(id != null, "the item would carry the identifier");
+        helper.setBlock(SERVER, Blocks.AIR);
+        helper.setBlock(SERVER, ModBlocks.SERVER_BLOCK.get());
+        ItemStack item = new ItemStack(ModBlocks.SERVER_BLOCK.get());
+        item.applyComponents(data);
+        helper.getBlockEntity(SERVER, ServerBlockEntity.class).applyComponentsFromItemStack(item);
+        computer(helper, FIRST).setLink(helper.absolutePos(SERVER));
+        computer(helper, SECOND).setLink(helper.absolutePos(SERVER));
+        contains(helper, type(helper, SECOND, "pkg list; recv 4"), "keep v1 (alpha) \nlater\n");
+        helper.succeed();
+    }
+
+    private static void sensors(GameTestHelper helper) {
+        ComputerBlockEntity computer = place(helper, FIRST, "alpha");
+        helper.assertValueEqual(computer.sensor("players"), "0", "nobody");
+        contains(helper, type(helper, FIRST, "sensor weather; sensor light; sensor time"), "\n");
+        helper.assertTrue(computer.sensor("time").matches("\\d\\d:\\d\\d"), "time");
+        helper.assertTrue(computer.sensor("position") == null, "no such sensor");
+        helper.assertTrue(computer.beep(12), "a beep");
+        helper.assertTrue(!computer.beep(12), "not twice in a tick");
+        helper.succeed();
+    }
+
+    private static void pieces(GameTestHelper helper) {
+        var term = new ComputerStatePayload.Term(1, 0, 6, "hello\n", false);
+        var longer = new ComputerStatePayload.Term(1, 0, 12, "hello\nworld\n", false);
+        var piece = longer.since(6);
+        helper.assertValueEqual(piece.screen(), "world\n", "only what is new");
+        helper.assertValueEqual(piece.merge(term).screen(), "hello\nworld\n", "joined");
+        // Who already has more, because the computer was opened in between, gets the same
+        helper.assertValueEqual(piece.merge(longer).screen(), "hello\nworld\n", "received twice");
+        var trimmed = new ComputerStatePayload.Term(1, 0, 12, "world\n", false).since(6);
+        helper.assertValueEqual(trimmed.merge(term).screen(), "world\n", "the start of the screen is dropped");
+        helper.assertValueEqual(longer.since(12).merge(longer).screen(), "hello\nworld\n", "nothing new");
+        var cleared = new ComputerStatePayload.Term(1, 1, 2, "$ ", false);
+        helper.assertValueEqual(cleared.since(0).merge(longer).screen(), "$ ", "after clear");
+        helper.succeed();
+    }
+
+    private static void previousFormat(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        ComputerBlockEntity computer = place(helper, FIRST, "alpha");
+        CompoundTag tag = computer.saveWithFullMetadata(registries);
+        ComputerBlockEntity copy = (ComputerBlockEntity) BlockEntity.loadStatic(computer.getBlockPos(),
+                computer.getBlockState(), tag, registries);
+        helper.assertValueEqual(copy.diskId(), computer.diskId(), "identifier");
+
+        // The first version of the server saved neither an identifier nor a library
+        helper.setBlock(SERVER, ModBlocks.SERVER_BLOCK.get());
+        ServerBlockEntity server = helper.getBlockEntity(SERVER, ServerBlockEntity.class);
+        CompoundTag old = server.saveWithFullMetadata(registries);
+        old.remove("uuid");
+        old.remove("packages");
+        ServerBlockEntity loaded = (ServerBlockEntity) BlockEntity.loadStatic(server.getBlockPos(),
+                server.getBlockState(), old, registries);
+        helper.assertTrue(loaded != null && loaded.packages(UUID.randomUUID()).isEmpty(), "loads with an empty library");
         helper.succeed();
     }
 }

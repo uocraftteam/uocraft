@@ -8,32 +8,36 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Browses the disk: folders, files to open in the editor, and new ones. */
+/** Browses the disk: folders, files to open in the editor, and renaming, copying, moving and deleting. */
 final class FilesWindow extends Window {
-    private static final int TOOLBAR = 16;
     private static final int ROW = 13;
-    private static final String[] BUTTONS = {"up", "new_file", "new_folder", "delete"};
 
     private record Entry(String name, boolean directory) {
     }
 
+    private final Toolbar toolbar = new Toolbar();
     private String directory = FileSystem.HOME;
     private List<Entry> entries = List.of();
     private @Nullable Entry selected;
     private int first;
+    private int listTop;
     private boolean confirming;
     /** What the name being typed is for, or null if none is. */
-    private ComputerActionPayload.@Nullable Action creating;
+    private ComputerActionPayload.@Nullable Action naming;
     private final StringBuilder name = new StringBuilder();
+    /** The file to copy or move with "paste". */
+    private @Nullable String taken;
+    private boolean moving;
     private int age;
 
     FilesWindow(Desktop desktop) {
-        super(desktop, App.FILES, 244, 142);
+        super(desktop, App.FILES, 250, 152);
         refresh();
     }
 
@@ -75,6 +79,7 @@ final class FilesWindow extends Window {
         selected = null;
         first = 0;
         confirming = false;
+        naming = null;
         refresh();
     }
 
@@ -82,70 +87,113 @@ final class FilesWindow extends Window {
         return (directory.equals("/") ? "" : directory) + "/" + child;
     }
 
-    private String label(int button) {
-        return Draw.text(button == 3 && confirming ? "confirm_delete" : BUTTONS[button]);
-    }
-
-    /** The buttons go on to a second row if the window is narrow. */
-    private List<int[]> buttons(Font font) {
-        List<int[]> places = new ArrayList<>();
-        int x = contentX() + 2;
-        int y = contentY() + 2;
-        for (int i = 0; i < BUTTONS.length; i++) {
-            int width = Draw.buttonWidth(font, label(i));
-            if (x + width > contentX() + contentWidth() - 1) {
-                x = contentX() + 2;
-                y += 13;
+    private List<Toolbar.Button> buttons() {
+        List<Toolbar.Button> buttons = new ArrayList<>();
+        buttons.add(new Toolbar.Button(Draw.text("up"), () -> {
+            if (!directory.equals("/")) {
+                enter(FileSystem.parent(directory));
             }
-            places.add(new int[]{x, y, width});
-            x += width + 2;
+        }));
+        buttons.add(new Toolbar.Button(Draw.text("new_file"), () -> ask(ComputerActionPayload.Action.CREATE_FILE, "")));
+        buttons.add(new Toolbar.Button(Draw.text("new_folder"), () -> ask(ComputerActionPayload.Action.MAKE_DIRECTORY, "")));
+        if (selected != null) {
+            Entry entry = selected;
+            buttons.add(new Toolbar.Button(Draw.text("rename"), () -> ask(ComputerActionPayload.Action.MOVE, entry.name)));
+            buttons.add(new Toolbar.Button(Draw.text("copy"), () -> take(entry, false)));
+            buttons.add(new Toolbar.Button(Draw.text("cut"), () -> take(entry, true)));
         }
-        return places;
+        if (taken != null) {
+            buttons.add(new Toolbar.Button(Draw.text("paste"), 0xFFBFEBD9, this::paste));
+        }
+        if (selected != null) {
+            buttons.add(new Toolbar.Button(Draw.text(confirming ? "confirm_delete" : "delete"),
+                    confirming ? Draw.DANGER : Draw.LIGHT, this::delete));
+        }
+        return buttons;
     }
 
-    private int listTop(Font font) {
-        return buttons(font).getLast()[1] + TOOLBAR - 2 + (creating != null ? 14 : 0);
+    private void ask(ComputerActionPayload.Action action, String current) {
+        naming = action;
+        confirming = false;
+        name.setLength(0);
+        name.append(current);
     }
 
-    private int rows(Font font) {
-        return Math.max(1, (contentY() + contentHeight() - listTop(font)) / ROW);
+    private void take(Entry entry, boolean move) {
+        taken = join(entry.name);
+        moving = move;
+        confirming = false;
+    }
+
+    private void paste() {
+        if (taken == null) {
+            return;
+        }
+        String target = FileSystem.name(taken);
+        // A copy next to the original gets another name
+        for (int i = 2; contains(target) && !moving; i++) {
+            target = i + "-" + FileSystem.name(taken);
+        }
+        desktop.send(moving ? ComputerActionPayload.Action.MOVE : ComputerActionPayload.Action.COPY, 0, taken, join(target));
+        if (moving) {
+            taken = null;
+        }
+    }
+
+    private boolean contains(String child) {
+        return entries.stream().anyMatch(entry -> entry.name.equals(child));
+    }
+
+    private void delete() {
+        if (selected != null && confirming) {
+            desktop.send(ComputerActionPayload.Action.DELETE, join(selected.name));
+            selected = null;
+            confirming = false;
+        } else {
+            confirming = selected != null;
+            if (confirming) {
+                desktop.warn(Draw.text("delete_warning", selected.name));
+            }
+        }
+    }
+
+    private int rows() {
+        return Math.max(1, (contentY() + contentHeight() - listTop) / ROW);
     }
 
     @Override
     void drawContent(GuiGraphicsExtractor graphics, Font font, boolean focused, int mouseX, int mouseY) {
-        List<int[]> places = buttons(font);
-        for (int i = 0; i < places.size(); i++) {
-            int[] place = places.get(i);
-            Draw.button(graphics, font, label(i), place[0], place[1],
-                    Draw.inside(mouseX, mouseY, place[0], place[1], place[2], 12),
-                    i == 3 && confirming ? Draw.DANGER : Draw.LIGHT);
-        }
         int left = contentX();
-        int top = listTop(font);
-        if (creating != null) {
+        int bar = toolbar.layout(font, buttons(), left, contentY(), contentWidth());
+        toolbar.draw(graphics, font, mouseX, mouseY);
+        int top = contentY() + bar + (naming != null ? 14 : 0);
+        listTop = top;
+        if (naming != null) {
             graphics.fill(left + 2, top - 14, left + contentWidth() - 2, top - 2, Draw.TITLE);
             graphics.fill(left + 3, top - 13, left + contentWidth() - 3, top - 3, 0xFFFFFFFF);
-            graphics.text(font, Draw.text("name") + " " + name + "_", left + 5, top - 12, Draw.TEXT, false);
+            graphics.text(font, Draw.fit(font, Draw.text("name") + " " + name + "_", contentWidth() - 8),
+                    left + 5, top - 12, Draw.TEXT, false);
         }
         graphics.fill(left, top, left + contentWidth(), contentY() + contentHeight(), 0xFFFFFFFF);
         if (entries.isEmpty()) {
             graphics.text(font, Draw.text("empty_folder"), left + 6, top + 4, Draw.MUTED, false);
         }
-        first = Math.clamp(first, 0, Math.max(0, entries.size() - rows(font)));
-        for (int i = first; i < Math.min(entries.size(), first + rows(font) + 1); i++) {
+        first = Math.clamp(first, 0, Math.max(0, entries.size() - rows()));
+        for (int i = first; i < Math.min(entries.size(), first + rows() + 1); i++) {
             Entry entry = entries.get(i);
             int y = top + 1 + (i - first) * ROW;
+            boolean hovered = Draw.inside(mouseX, mouseY, left, y, contentWidth(), ROW);
             if (entry.equals(selected)) {
                 graphics.fill(left, y, left + contentWidth(), y + ROW, Draw.SELECTION);
-            } else if (Draw.inside(mouseX, mouseY, left, y, contentWidth(), ROW)) {
+            } else if (hovered) {
                 graphics.fill(left, y, left + contentWidth(), y + ROW, 0xFFEAF2FB);
             }
-            if (entry.directory) {
-                Draw.icon(graphics, App.FILES, left + 3, y);
-            } else {
-                Draw.icon(graphics, App.EDITOR, left + 3, y);
+            Draw.icon(graphics, entry.directory ? App.FILES : App.EDITOR, left + 3, y);
+            String label = Draw.fit(font, entry.name, contentWidth() - 24);
+            graphics.text(font, label, left + 19, y + 3, Draw.TEXT, false);
+            if (hovered && !label.equals(entry.name)) {
+                graphics.setTooltipForNextFrame(font, Component.literal(entry.name), mouseX, mouseY);
             }
-            graphics.text(font, Draw.fit(font, entry.name, contentWidth() - 24), left + 19, y + 3, Draw.TEXT, false);
         }
     }
 
@@ -159,20 +207,15 @@ final class FilesWindow extends Window {
 
     @Override
     void click(Font font, double mouseX, double mouseY, boolean doubleClick) {
-        List<int[]> places = buttons(font);
-        for (int i = 0; i < places.size(); i++) {
-            int[] place = places.get(i);
-            if (Draw.inside(mouseX, mouseY, place[0], place[1], place[2], 12)) {
-                press(i);
-                return;
-            }
-        }
-        confirming = false;
-        int top = listTop(font);
-        if (mouseY < top) {
+        if (toolbar.click(mouseX, mouseY)) {
             return;
         }
-        int index = first + (int) ((mouseY - top - 1) / ROW);
+        confirming = false;
+        if (mouseY < listTop) {
+            return;
+        }
+        naming = null;
+        int index = first + (int) ((mouseY - listTop - 1) / ROW);
         if (index < 0 || index >= entries.size()) {
             selected = null;
             return;
@@ -186,32 +229,6 @@ final class FilesWindow extends Window {
         }
     }
 
-    private void press(int button) {
-        if (button != 3) {
-            confirming = false;
-        }
-        switch (button) {
-            case 0 -> {
-                if (!directory.equals("/")) {
-                    enter(FileSystem.parent(directory));
-                }
-            }
-            case 1, 2 -> {
-                creating = button == 1 ? ComputerActionPayload.Action.CREATE_FILE : ComputerActionPayload.Action.MAKE_DIRECTORY;
-                name.setLength(0);
-            }
-            default -> {
-                if (selected != null && confirming) {
-                    desktop.send(ComputerActionPayload.Action.DELETE, join(selected.name));
-                    selected = null;
-                    confirming = false;
-                } else {
-                    confirming = selected != null;
-                }
-            }
-        }
-    }
-
     @Override
     void scroll(double amount) {
         first -= (int) Math.signum(amount) * 2;
@@ -219,31 +236,45 @@ final class FilesWindow extends Window {
 
     @Override
     void type(String text) {
-        if (creating != null && text.matches("[A-Za-z0-9._+-]") && name.length() < Limits.MAX_NAME) {
+        if (naming != null && text.matches("[A-Za-z0-9._+-]") && name.length() < Limits.MAX_NAME) {
             name.append(text);
         }
+    }
+
+    private void confirmName() {
+        if (naming == null || name.isEmpty()) {
+            naming = null;
+            return;
+        }
+        if (naming != ComputerActionPayload.Action.MOVE) {
+            desktop.send(naming, join(name.toString()));
+        } else if (selected != null && !selected.name.contentEquals(name)) {
+            desktop.send(naming, 0, join(selected.name), join(name.toString()));
+            selected = null;
+        }
+        naming = null;
     }
 
     @Override
     void key(KeyEvent event) {
         boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
-        if (creating != null) {
+        if (naming != null) {
             if (enter) {
-                if (!name.isEmpty()) {
-                    desktop.send(creating, join(name.toString()));
-                }
-                creating = null;
+                confirmName();
             } else if (event.key() == InputConstants.KEY_BACKSPACE && !name.isEmpty()) {
                 name.setLength(name.length() - 1);
             }
         } else if (enter && selected != null) {
             open(selected);
+        } else if (event.key() == InputConstants.KEY_DELETE && selected != null) {
+            delete();
         } else if (!entries.isEmpty() && (event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN)) {
             int index = selected == null ? -1 : entries.indexOf(selected);
             index = Math.clamp(index + (event.key() == InputConstants.KEY_UP ? -1 : 1), 0, entries.size() - 1);
             selected = entries.get(index);
+            confirming = false;
             first = Math.min(first, index);
-            first = Math.max(first, index - 5);
+            first = Math.max(first, index - rows() + 1);
         }
     }
 }
