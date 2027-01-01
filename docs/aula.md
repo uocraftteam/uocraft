@@ -28,7 +28,26 @@ Sobre una mesa, la torre se queda encima hasta que instalas el monitor; entonces
 
 ### El sistema operativo
 
-Tiene un escritorio con ventanas: **Terminal**, **Archivos**, **Editor**, **Navegador** y **Red**. Las ventanas se arrastran por su barra de título y Escape cierra el ordenador. Cada ordenador tiene su propio disco y su propio nombre, que se guardan con el mundo y siguen dentro si lo rompes y lo vuelves a colocar.
+Tiene un escritorio con ventanas: **Terminal**, **Archivos**, **Editor**, **Navegador**, **Mensajes**, **Procesos**, **Red** y **Servidor**. Las ventanas se arrastran por su barra de título y Escape cierra el ordenador. Cada ordenador tiene su propio disco y su propio nombre, que se guardan con el mundo y siguen dentro si lo rompes y lo vuelves a colocar.
+
+### Programar
+
+En la **Terminal** puedes abrir hasta 4 ventanas por ordenador, y cada jugador ve solo las suyas. Hay tuberías `|`, redirecciones `>` y `>>`, variables, `if`, `while`, `for`, `$((...))`, `$(...)` y tareas en segundo plano con `&`. **Ctrl+C** corta lo que se está ejecutando y **Ctrl+D** termina la entrada.
+
+En el **Editor**, **Ctrl+S** guarda y **Ctrl+R** (o *Ejecutar*) guarda el script y lo ejecuta en una terminal nueva. **Procesos** enseña lo que está en marcha y permite terminarlo; los procesos de otra persona solo los termina quien colocó el ordenador.
+
+Lo que dejas en marcha sigue al cerrar el ordenador, pero solo avanza mientras su zona del mundo está cargada y no sobrevive a salir del mundo. Para que algo arranque solo, escríbelo en `/etc/rc.local`: se ejecuta cada vez que el ordenador se carga.
+
+!!! warning "Cuidado con `/etc/rc.local`"
+    Se ejecuta con los permisos de quien colocó el ordenador. Si llama a otro script, guárdalo fuera de `/home/user` y `/tmp`, donde cualquiera puede cambiarlo.
+
+En `/usr/share/examples` hay tres scripts: `chat.sh`, `switch.sh` (un interruptor de redstone a distancia) y `clock.sh` (un reloj). Por ejemplo, `sh /usr/share/examples/clock.sh`.
+
+Cada archivo admite 4096 caracteres, cada disco 32 768 caracteres y 128 archivos y carpetas, y cada ordenador 16 procesos. Un bucle sin fin solo se ralentiza a sí mismo.
+
+### Redstone
+
+`redstone get back` lee la señal de un lado y `redstone set back 15` la emite, de 0 a 15. Los lados son `front`, `back`, `left`, `right`, `top` y `bottom`, vistos desde quien mira la pantalla, y también `north`, `south`, `east` y `west`.
 
 ### Recetas
 
@@ -81,8 +100,17 @@ En la terminal, `help` muestra los comandos. Algunos:
 | `arp`, `nmap` | Ver los equipos de la red |
 | `ping secretaria` | Comprobar que responde |
 | `ssh secretaria` | Manejar ese ordenador hasta escribir `exit` |
+| `ssh secretaria date` | Ejecutar allí un solo comando |
 | `scp apuntes secretaria:apuntes` | Copiar un archivo a otro equipo |
 | `curl http://secretaria/` | Ver su página como texto |
+| `send secretaria 7 hola` | Enviar un mensaje a su puerto 7 (`all` para todos) |
+| `recv 7` | Esperar un mensaje en el puerto 7 (`-s` dice quién lo envía) |
+
+### Mensajes y correo
+
+Con el programa **Mensajes** escribes a quien esté en un ordenador de tu red, o a todos si dejas *Para* vacío. A quien no esté puedes dejarle un **correo**: lo verá la próxima vez que use un ordenador de la red. Para tener buzón basta con haber usado uno alguna vez. En la terminal son `who`, `write`, `wall` y `mail`.
+
+Cada buzón guarda 32 correos y está en el servidor que manda: si lo rompes, se pierden. **Servidor** enseña quién tiene cuenta, dónde está y cuánto queda libre en la red.
 
 ### Quién puede entrar
 

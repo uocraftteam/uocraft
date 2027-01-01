@@ -19,11 +19,8 @@ public record ComputerReply(BlockPos pos, Kind kind, String title, List<String> 
     private static final int MAX_LINES = VirtualFileSystem.MAX_FILE_CHARS + 1;
 
     public enum Kind {
-        /** Opens the screen. The title is the prompt. */
+        /** Opens the screen. */
         OPEN,
-        /** Output of a command. The title is the new prompt. */
-        OUTPUT,
-        CLEAR,
         /** The title is a directory; each line is "d", "name" or "f", "name", "size", separated by tabs. */
         LISTING,
         /** The title is a path and the lines its content. */
@@ -31,7 +28,20 @@ public record ComputerReply(BlockPos pos, Kind kind, String title, List<String> 
         SAVED,
         PAGE,
         /** Each line is "address", "name", "server or computer", "up or down" and flags, separated by tabs. */
-        NETWORK
+        NETWORK,
+        /** Each line is the sender, the date and the text of a mail, separated by tabs. */
+        MAILBOX,
+        /** Whether a message could be sent. The title is who it was for. */
+        SENT,
+        /** A message arrived. The title is "chat", "wall" or "mail", and the lines the sender and the text. */
+        NOTICE,
+        /**
+         * Each line is a key and its values, separated by tabs: "server" and its address, "blocks", "computers" or "mail"
+         * with how many there are and the most there can be, and "user" with a name and the computer they are using.
+         */
+        SERVER,
+        /** Something could not be done. The error is the Unix message. */
+        FAILED
     }
 
     public static final Type<ComputerReply> TYPE =
@@ -41,7 +51,7 @@ public record ComputerReply(BlockPos pos, Kind kind, String title, List<String> 
             BlockPos.STREAM_CODEC, ComputerReply::pos,
             ByteBufCodecs.VAR_INT.map(ordinal -> Kind.values()[ordinal], Kind::ordinal), ComputerReply::kind,
             ByteBufCodecs.stringUtf8(512), ComputerReply::title,
-            ByteBufCodecs.stringUtf8(Shell.MAX_PIPE_CHARS).apply(ByteBufCodecs.list(MAX_LINES)), ComputerReply::lines,
+            ByteBufCodecs.stringUtf8(VirtualFileSystem.MAX_FILE_CHARS).apply(ByteBufCodecs.list(MAX_LINES)), ComputerReply::lines,
             ByteBufCodecs.stringUtf8(512), ComputerReply::error,
             ByteBufCodecs.stringUtf8(64), ComputerReply::host,
             ByteBufCodecs.stringUtf8(64), ComputerReply::ip,

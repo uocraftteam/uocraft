@@ -4,6 +4,7 @@ import com.github.uocraftteam.uocraft.block.custom.ComputerBlock;
 import com.github.uocraftteam.uocraft.computer.ComputerReply;
 import com.github.uocraftteam.uocraft.computer.ComputerRequest;
 import com.github.uocraftteam.uocraft.computer.ComputerServer;
+import com.github.uocraftteam.uocraft.computer.ComputerState;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -12,12 +13,15 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** The operating system of a computer: a desktop with windows. It only shows what the server says. */
@@ -25,6 +29,8 @@ public final class OsScreen extends Screen {
     private static final int TASKBAR = 14;
     private static final int ICON_WIDTH = 58;
     private static final int ICON_HEIGHT = 28;
+    private static final int MAX_CHAT = 100;
+    private static final long TOAST_MILLIS = 5000;
 
     private record Program(Icon icon, String name, Class<? extends OsWindow> type) {
     }
@@ -34,14 +40,25 @@ public final class OsScreen extends Screen {
             new Program(Icon.FILES, "files", FilesWindow.class),
             new Program(Icon.EDITOR, "editor", EditorWindow.class),
             new Program(Icon.BROWSER, "browser", BrowserWindow.class),
-            new Program(Icon.NETWORK, "network", NetworkWindow.class));
+            new Program(Icon.MESSAGES, "messages", MessagesWindow.class),
+            new Program(Icon.PROCESSES, "processes", ProcessesWindow.class),
+            new Program(Icon.NETWORK, "network", NetworkWindow.class),
+            new Program(Icon.SERVER, "server", ServerWindow.class));
 
     private final BlockPos pos;
     /** Back to front: the last one is the focused one. */
     private final List<OsWindow> windows = new ArrayList<>();
     /** In the order they were opened, for the task bar. */
     private final List<OsWindow> tasks = new ArrayList<>();
-    private String prompt;
+    private ComputerState state;
+    /** Terminals closed here that the server may still list for a moment. */
+    private final Set<Integer> closing = new HashSet<>();
+    /** The live messages since the computer was opened. */
+    private final List<String> chat = new ArrayList<>();
+    /** What kind of message arrived while nobody was looking, or an empty string. */
+    private String unread = "";
+    private String toast = "";
+    private long toastUntil;
     private String host;
     private String address;
     private @Nullable OsWindow dragged;
@@ -51,7 +68,7 @@ public final class OsScreen extends Screen {
     OsScreen(ComputerReply opening) {
         super(Component.translatable("gui.uocraft.os.title"));
         this.pos = opening.pos();
-        this.prompt = opening.title();
+        this.state = new ComputerState(pos, opening.host(), opening.ip(), List.of(), List.of(), List.of());
         this.host = opening.host();
         this.address = opening.ip();
     }
@@ -61,8 +78,29 @@ public final class OsScreen extends Screen {
         return font;
     }
 
-    String prompt() {
-        return prompt;
+    BlockPos pos() {
+        return pos;
+    }
+
+    ComputerState state() {
+        return state;
+    }
+
+    List<String> chat() {
+        return chat;
+    }
+
+    void chat(String line) {
+        chat.add(line);
+        if (chat.size() > MAX_CHAT) {
+            chat.removeFirst();
+        }
+    }
+
+    /** Shows a short message over everything for a few seconds. */
+    void toast(String text) {
+        toast = text;
+        toastUntil = Util.getMillis() + TOAST_MILLIS;
     }
 
     void send(ComputerRequest.Op op, String argument, String data) {
@@ -75,10 +113,43 @@ public final class OsScreen extends Screen {
         }
         host = reply.host();
         address = reply.ip();
-        if (reply.kind() == ComputerReply.Kind.OUTPUT || reply.kind() == ComputerReply.Kind.CLEAR) {
-            prompt = reply.title();
+        if (reply.kind() == ComputerReply.Kind.NOTICE) {
+            notice(reply.title(), reply.lines().get(0), reply.lines().get(1));
+        } else if (reply.kind() == ComputerReply.Kind.FAILED) {
+            toast(reply.error());
         }
         List.copyOf(windows).forEach(window -> window.receive(reply));
+    }
+
+    private void notice(String kind, String from, String text) {
+        boolean mail = kind.equals("mail");
+        if (!mail) {
+            chat(from + (kind.equals("wall") ? " > " + OsWindow.translate("messages.everyone") : "") + ": " + text);
+        }
+        if (!(focused() instanceof MessagesWindow window && window.showsMail() == mail)) {
+            unread = kind;
+            toast(mail ? OsWindow.translate("messages.new_mail", from) : from + ": " + text);
+        }
+    }
+
+    /** Opens a window for each terminal of the player, and closes the ones of those that ended. */
+    void receive(ComputerState update) {
+        if (!update.pos().equals(pos)) {
+            return;
+        }
+        state = update;
+        host = update.host();
+        address = update.ip();
+        Set<Integer> alive = new HashSet<>();
+        update.terminals().forEach(terminal -> alive.add(terminal.id()));
+        closing.retainAll(alive);
+        for (OsWindow window : List.copyOf(windows)) {
+            if (window instanceof TerminalWindow terminal && !alive.remove(terminal.id)) {
+                windows.remove(window);
+                tasks.remove(window);
+            }
+        }
+        alive.stream().filter(id -> !closing.contains(id)).sorted().forEach(id -> add(new TerminalWindow(this, id)));
     }
 
     Area desktop() {
@@ -93,9 +164,13 @@ public final class OsScreen extends Screen {
                 return type.cast(window);
             }
         }
-        T window = factory.get();
+        return add(factory.get());
+    }
+
+    private <T extends OsWindow> T add(T window) {
         Area desktop = desktop();
-        int width = Math.min(window.bounds.width(), desktop.width() - 4);
+        // The icons stay in sight, however small the screen is
+        int width = Math.min(window.bounds.width(), desktop.width() - ICON_WIDTH - 8);
         int height = Math.min(window.bounds.height(), desktop.height() - 4);
         int step = windows.size() * 14;
         window.bounds = new Area(Math.max(0, Math.min(ICON_WIDTH + 6 + step, desktop.width() - width)),
@@ -105,17 +180,27 @@ public final class OsScreen extends Screen {
         return window;
     }
 
-    private OsWindow launch(Class<? extends OsWindow> type) {
+    private void launch(Class<? extends OsWindow> type) {
         if (type == TerminalWindow.class) {
-            return show(TerminalWindow.class, () -> new TerminalWindow(this));
+            terminal("");
         } else if (type == FilesWindow.class) {
-            return show(FilesWindow.class, () -> new FilesWindow(this));
+            show(FilesWindow.class, () -> new FilesWindow(this));
         } else if (type == EditorWindow.class) {
-            return show(EditorWindow.class, () -> new EditorWindow(this));
+            show(EditorWindow.class, () -> new EditorWindow(this));
         } else if (type == BrowserWindow.class) {
-            return show(BrowserWindow.class, () -> new BrowserWindow(this));
+            show(BrowserWindow.class, () -> new BrowserWindow(this));
+        } else if (type == MessagesWindow.class) {
+            MessagesWindow messages = show(MessagesWindow.class, () -> new MessagesWindow(this));
+            if (!unread.isEmpty()) {
+                messages.showMail(unread.equals("mail"));
+            }
+        } else if (type == ProcessesWindow.class) {
+            show(ProcessesWindow.class, () -> new ProcessesWindow(this));
+        } else if (type == ServerWindow.class) {
+            show(ServerWindow.class, () -> new ServerWindow(this));
+        } else {
+            show(NetworkWindow.class, () -> new NetworkWindow(this));
         }
-        return show(NetworkWindow.class, () -> new NetworkWindow(this));
     }
 
     void edit(String path) {
@@ -126,8 +211,20 @@ public final class OsScreen extends Screen {
         show(BrowserWindow.class, () -> new BrowserWindow(this)).visit(url);
     }
 
+    /** Opens another terminal and runs a command in it, if it is not empty. Its window appears when the server says so. */
     void terminal(String command) {
-        show(TerminalWindow.class, () -> new TerminalWindow(this)).run(command);
+        send(ComputerRequest.Op.TERMINAL, "", command);
+    }
+
+    private void close(OsWindow window) {
+        if (window.mayClose()) {
+            windows.remove(window);
+            tasks.remove(window);
+            if (window instanceof TerminalWindow terminal) {
+                closing.add(terminal.id);
+            }
+            window.closed();
+        }
     }
 
     private void focus(OsWindow window) {
@@ -156,6 +253,9 @@ public final class OsScreen extends Screen {
     @Override
     public void removed() {
         minecraft.textInputManager().stopTextInput(this);
+        if (minecraft.getConnection() != null) {
+            send(ComputerRequest.Op.CLOSE, "", "");
+        }
     }
 
     @Override
@@ -182,7 +282,8 @@ public final class OsScreen extends Screen {
     }
 
     private Area icon(int index) {
-        return new Area(3, 3 + index * ICON_HEIGHT, ICON_WIDTH, ICON_HEIGHT - 1);
+        int size = Math.clamp((height - TASKBAR - 3) / PROGRAMS.size(), 20, ICON_HEIGHT);
+        return new Area(3, 3 + index * size, ICON_WIDTH, size - 1);
     }
 
     private Area task(int index) {
@@ -209,9 +310,15 @@ public final class OsScreen extends Screen {
             if (area.contains(mouseX, mouseY) && windows.stream().noneMatch(window -> window.frame().contains(mouseX, mouseY))) {
                 graphics.fill(area.x(), area.y(), area.right(), area.bottom(), 0x30FFFFFF);
             }
-            PROGRAMS.get(i).icon().draw(graphics, area.x() + (area.width() - Icon.WIDTH) / 2, area.y() + 3);
+            PROGRAMS.get(i).icon().draw(graphics, area.x() + (area.width() - Icon.WIDTH) / 2, area.y() + 2);
             String label = Theme.fit(font, OsWindow.translate(PROGRAMS.get(i).name()), area.width());
-            Theme.text(graphics, font, label, area.x() + (area.width() - font.width(label)) / 2, area.y() + 17, Theme.TEXT);
+            Theme.text(graphics, font, label, area.x() + (area.width() - font.width(label)) / 2, area.y() + 16, Theme.TEXT);
+            if (!unread.isEmpty() && PROGRAMS.get(i).type() == MessagesWindow.class) {
+                graphics.fill(area.x() + 36, area.y() + 1, area.x() + 41, area.y() + 6, Theme.BAD);
+            }
+        }
+        if (focused() instanceof MessagesWindow) {
+            unread = "";
         }
 
         for (OsWindow window : windows) {
@@ -234,6 +341,14 @@ public final class OsScreen extends Screen {
         int x = width - 4 - font.width(status);
         Theme.text(graphics, font, status, x, height - TASKBAR + 3, address.isEmpty() ? Theme.MUTED : Theme.TEXT);
         graphics.fill(x - 9, height - TASKBAR + 4, x - 4, height - TASKBAR + 9, address.isEmpty() ? Theme.BAD : Theme.GOOD);
+
+        if (Util.getMillis() < toastUntil) {
+            String text = Theme.fit(font, toast, width - 20);
+            int left = width - font.width(text) - 14;
+            graphics.fill(left, height - TASKBAR - 18, width - 4, height - TASKBAR - 4, Theme.BAR);
+            graphics.outline(left, height - TASKBAR - 18, width - 4 - left, 14, Theme.BORDER_FOCUSED);
+            Theme.text(graphics, font, text, left + 5, height - TASKBAR - 15, Theme.TEXT);
+        }
     }
 
     @Override
@@ -258,8 +373,7 @@ public final class OsScreen extends Screen {
             }
             focus(window);
             if (window.closeButton().contains(x, y)) {
-                windows.remove(window);
-                tasks.remove(window);
+                close(window);
             } else if (window.maximizeButton().contains(x, y)
                     || doubleClick && y < window.frame().y() + OsWindow.TITLE_BAR) {
                 window.maximized = !window.maximized;

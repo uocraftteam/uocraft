@@ -103,7 +103,16 @@ public final class TableBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        NetworkGraph.changed(level);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        if (!oldState.is(this)) {
+            NetworkGraph.changed(level);
+        }
         super.onPlace(state, level, pos, oldState, movedByPiston);
         level.scheduleTick(pos, this, 1);
     }

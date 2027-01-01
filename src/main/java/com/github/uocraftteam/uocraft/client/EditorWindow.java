@@ -11,6 +11,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 /** A plain text editor. */
 final class EditorWindow extends OsWindow {
+    /** Room for the line numbers. */
+    private static final int GUTTER = 22;
+
     private final TextField path = new TextField(200);
     private String text = "";
     private int cursor;
@@ -21,9 +24,13 @@ final class EditorWindow extends OsWindow {
     private int firstLine;
     private int firstPixel;
     private boolean followCursor;
+    /** Run the file once the save that is on its way is confirmed. */
+    private boolean runAfterSaving;
+    /** Whether closing with unsaved text has been asked for once. */
+    private boolean discarding;
 
     EditorWindow(OsScreen os) {
-        super(os, Icon.EDITOR, "editor", 250, 150);
+        super(os, Icon.EDITOR, "editor", 290, 160);
         path.set(VirtualFileSystem.HOME + "/notes.txt");
     }
 
@@ -38,7 +45,8 @@ final class EditorWindow extends OsWindow {
         send(ComputerRequest.Op.READ, file, "");
     }
 
-    private void save() {
+    private void save(boolean run) {
+        runAfterSaving = run;
         send(ComputerRequest.Op.WRITE, VirtualFileSystem.normalize(VirtualFileSystem.HOME, path.value()), text);
     }
 
@@ -60,19 +68,27 @@ final class EditorWindow extends OsWindow {
             failed = !reply.error().isEmpty();
             status = failed ? reply.error() : translate("saved");
             dirty &= failed;
+            if (runAfterSaving && !failed) {
+                os.terminal("sh " + reply.title());
+            }
+            runAfterSaving = false;
         }
     }
 
     private Area pathArea(Area content) {
-        return new Area(content.x() + 2, content.y() + 2, content.width() - 104, Theme.BUTTON);
+        return new Area(content.x() + 2, content.y() + 2, content.width() - 162, Theme.BUTTON);
     }
 
     private Area openButton(Area content) {
-        return new Area(content.right() - 100, content.y() + 2, 48, Theme.BUTTON);
+        return new Area(content.right() - 158, content.y() + 2, 48, Theme.BUTTON);
     }
 
     private Area saveButton(Area content) {
-        return new Area(content.right() - 50, content.y() + 2, 48, Theme.BUTTON);
+        return new Area(content.right() - 108, content.y() + 2, 48, Theme.BUTTON);
+    }
+
+    private Area runButton(Area content) {
+        return new Area(content.right() - 58, content.y() + 2, 56, Theme.BUTTON);
     }
 
     private Area body(Area content) {
@@ -100,6 +116,7 @@ final class EditorWindow extends OsWindow {
         path.draw(graphics, font, "", field.x() + 3, field.y() + 2, field.width() - 6, focused && writingPath);
         Theme.button(graphics, font, openButton(content), translate("open"), openButton(content).contains(mouseX, mouseY));
         Theme.button(graphics, font, saveButton(content), translate("save"), saveButton(content).contains(mouseX, mouseY));
+        Theme.button(graphics, font, runButton(content), translate("run"), runButton(content).contains(mouseX, mouseY));
 
         Area body = body(content);
         graphics.fill(body.x(), body.y(), body.right(), body.bottom(), 0xFF0D1014);
@@ -109,16 +126,23 @@ final class EditorWindow extends OsWindow {
         int cursorPixel = font.width(text.substring(lineStart(cursor), cursor));
         if (followCursor) {
             firstLine = Math.clamp(firstLine, cursorLine - visible + 1, cursorLine);
-            firstPixel = Math.clamp(firstPixel, Math.max(0, cursorPixel - body.width() + 10), cursorPixel);
+            firstPixel = Math.clamp(firstPixel, Math.max(0, cursorPixel - body.width() + GUTTER + 10), cursorPixel);
             followCursor = false;
         }
         firstLine = Math.clamp(firstLine, 0, Math.max(0, lines.length - 1));
-        graphics.enableScissor(body.x() + 1, body.y(), body.right() - 1, body.bottom());
+        graphics.fill(body.x(), body.y(), body.x() + GUTTER, body.bottom(), 0xFF171B21);
+        for (int i = firstLine; i < lines.length && i < firstLine + visible; i++) {
+            String number = Integer.toString(i + 1);
+            Theme.text(graphics, font, number, body.x() + GUTTER - 3 - font.width(number), body.y() + 2 + (i - firstLine) * LINE, Theme.MUTED);
+        }
+        int left = body.x() + GUTTER + 3;
+        graphics.enableScissor(left - 1, body.y(), body.right() - 1, body.bottom());
         for (int i = firstLine; i < lines.length && i <= firstLine + visible; i++) {
-            Theme.text(graphics, font, lines[i], body.x() + 3 - firstPixel, body.y() + 2 + (i - firstLine) * LINE, Theme.TEXT);
+            Theme.text(graphics, font, lines[i], left - firstPixel, body.y() + 2 + (i - firstLine) * LINE,
+                    lines[i].stripLeading().startsWith("#") ? Theme.ACCENT : Theme.TEXT);
         }
         if (focused && !writingPath && Util.getMillis() / 500 % 2 == 0) {
-            int x = body.x() + 3 - firstPixel + cursorPixel;
+            int x = left - firstPixel + cursorPixel;
             int y = body.y() + 1 + (cursorLine - firstLine) * LINE;
             graphics.fill(x, y, x + 1, y + LINE, Theme.TEXT);
         }
@@ -137,7 +161,9 @@ final class EditorWindow extends OsWindow {
         } else if (openButton(content).contains(x, y)) {
             open(VirtualFileSystem.normalize(VirtualFileSystem.HOME, path.value()));
         } else if (saveButton(content).contains(x, y)) {
-            save();
+            save(false);
+        } else if (runButton(content).contains(x, y)) {
+            save(true);
         } else if (body(content).contains(x, y)) {
             writingPath = false;
             Area body = body(content);
@@ -147,7 +173,7 @@ final class EditorWindow extends OsWindow {
                 index = lineEnd(index) + 1;
             }
             int column = font.plainSubstrByWidth(text.substring(index, lineEnd(index)),
-                    (int) (x - body.x() - 3) + firstPixel + 2).length();
+                    Math.max(0, (int) (x - body.x() - GUTTER - 3) + firstPixel + 2)).length();
             cursor = index + column;
         }
     }
@@ -167,6 +193,7 @@ final class EditorWindow extends OsWindow {
 
     private void changed() {
         dirty = true;
+        discarding = false;
         status = "";
         followCursor = true;
     }
@@ -187,7 +214,9 @@ final class EditorWindow extends OsWindow {
     @Override
     void key(KeyEvent event) {
         if (event.hasControlDown() && event.shortcutKey() == 's') {
-            save();
+            save(false);
+        } else if (event.hasControlDown() && event.shortcutKey() == 'r') {
+            save(true);
         } else if (writingPath) {
             if (event.isConfirmation()) {
                 open(VirtualFileSystem.normalize(VirtualFileSystem.HOME, path.value()));
@@ -197,7 +226,11 @@ final class EditorWindow extends OsWindow {
         } else if (event.isPaste()) {
             insert(Minecraft.getInstance().keyboardHandler.getClipboard().replace("\r", ""));
         } else if (event.isConfirmation()) {
-            insert("\n");
+            // The new line starts as indented as this one
+            String line = text.substring(lineStart(cursor), cursor);
+            insert("\n" + line.substring(0, line.length() - line.stripLeading().length()));
+        } else if (event.key() == InputConstants.KEY_TAB) {
+            insert("  ");
         } else if (event.key() == InputConstants.KEY_BACKSPACE && cursor > 0) {
             text = text.substring(0, cursor - 1) + text.substring(cursor);
             cursor--;
@@ -234,6 +267,16 @@ final class EditorWindow extends OsWindow {
         } else {
             insert(added);
         }
+    }
+
+    @Override
+    boolean mayClose() {
+        if (!dirty || discarding) {
+            return true;
+        }
+        discarding = true;
+        os.toast(translate("discard"));
+        return false;
     }
 
     @Override

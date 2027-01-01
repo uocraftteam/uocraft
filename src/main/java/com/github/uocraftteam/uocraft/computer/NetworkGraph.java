@@ -7,6 +7,7 @@ import com.github.uocraftteam.uocraft.block.custom.TableBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,21 +25,24 @@ import java.util.WeakHashMap;
 
 /**
  * The blocks wired together with a given one. It is only worked out when something changes or when a computer is used,
- * never every tick, and it never loads chunks: whatever is in an unloaded one is not part of the network.
+ * once per tick at most while its blocks stay the same, and it never loads chunks: whatever is in an unloaded one is not part of the network.
  *
  * @param servers   sorted, so the first one is the one in charge
+ * @param blocks    how many there are, cables included
  * @param saturated the network has more than {@link #MAX_BLOCKS} blocks, so none of it works
  */
-public record NetworkGraph(List<BlockPos> computers, List<BlockPos> tables, List<BlockPos> servers, boolean saturated) {
+public record NetworkGraph(List<BlockPos> computers, List<BlockPos> tables, List<BlockPos> servers, int blocks,
+                           boolean saturated) {
     /** Cables, tables, computers and servers that one network may have. */
     public static final int MAX_BLOCKS = 512;
 
-    private static final class Refreshed {
+    /** The networks looked at in this tick, by each of their blocks. */
+    private static final class Known {
         private long time = -1;
-        private final Set<BlockPos> positions = new HashSet<>();
+        private final Map<BlockPos, NetworkGraph> graphs = new HashMap<>();
     }
 
-    private static final Map<ServerLevel, Refreshed> REFRESHED = new WeakHashMap<>();
+    private static final Map<ServerLevel, Known> KNOWN = new WeakHashMap<>();
 
     public boolean online() {
         return !saturated && !servers.isEmpty();
@@ -99,7 +103,7 @@ public record NetworkGraph(List<BlockPos> computers, List<BlockPos> tables, List
         }
         Collections.sort(computers);
         Collections.sort(servers);
-        return new NetworkGraph(computers, tables, servers, saturated);
+        return new NetworkGraph(computers, tables, servers, states.size(), saturated);
     }
 
     private static boolean isPart(BlockState state) {
@@ -139,19 +143,38 @@ public record NetworkGraph(List<BlockPos> computers, List<BlockPos> tables, List
                 && side.getAxis().isHorizontal();
     }
 
-    /** Makes the computers and tables wired to {@code pos} show whether they have network. Once per tick and network. */
-    public static void refresh(ServerLevel level, BlockPos pos) {
-        Refreshed refreshed = REFRESHED.computeIfAbsent(level, key -> new Refreshed());
-        if (refreshed.time != level.getGameTime()) {
-            refreshed.time = level.getGameTime();
-            refreshed.positions.clear();
+    /** The network of {@code pos}, whose computers and tables are made to show whether they have network. */
+    public static NetworkGraph of(ServerLevel level, BlockPos pos) {
+        Known known = KNOWN.computeIfAbsent(level, key -> new Known());
+        if (known.time != level.getGameTime()) {
+            known.time = level.getGameTime();
+            known.graphs.clear();
         }
-        if (!refreshed.positions.contains(pos)) {
-            scan(level, pos, level.getBlockState(pos), refreshed.positions).apply(level);
+        NetworkGraph graph = known.graphs.get(pos);
+        if (graph == null) {
+            Set<BlockPos> visited = new HashSet<>();
+            graph = scan(level, pos, level.getBlockState(pos), visited);
+            for (BlockPos each : visited) {
+                known.graphs.put(each, graph);
+            }
+            graph.apply(level);
+        }
+        return graph;
+    }
+
+    /** To be called when a block that can be part of a network is placed or removed. */
+    public static void changed(Level level) {
+        if (level instanceof ServerLevel && KNOWN.get(level) instanceof Known known) {
+            known.graphs.clear();
         }
     }
 
-    public void apply(ServerLevel level) {
+    /** Makes the computers and tables wired to {@code pos} show whether they have network. */
+    public static void refresh(ServerLevel level, BlockPos pos) {
+        of(level, pos);
+    }
+
+    private void apply(ServerLevel level) {
         boolean online = online();
         for (BlockPos pos : computers) {
             set(level, pos, ComputerBlock.CONNECTED_TO_SERVER, online);

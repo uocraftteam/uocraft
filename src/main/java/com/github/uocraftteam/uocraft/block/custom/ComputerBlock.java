@@ -26,6 +26,8 @@ import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -98,6 +100,42 @@ public final class ComputerBlock extends Block implements EntityBlock {
     }
 
     @Override
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide() || type != ModBlockEntities.COMPUTER_BLOCK_ENTITY.get()) {
+            return null;
+        }
+        return (tickLevel, pos, tickState, entity) -> ((ComputerBlockEntity) entity).serverTick();
+    }
+
+    @Override
+    protected boolean isSignalSource(BlockState state) {
+        return true;
+    }
+
+    /** {@code direction} points from whoever asks towards the computer. */
+    @Override
+    protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return level.getBlockEntity(pos) instanceof ComputerBlockEntity computer
+                ? computer.redstoneOutput(direction.getOpposite().get3DDataValue())
+                : 0;
+    }
+
+    @Override
+    protected int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return getSignal(state, level, pos, direction);
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        NetworkGraph.changed(level);
+        // Whatever was powered by the computer has to notice
+        for (Direction direction : Direction.values()) {
+            level.updateNeighborsAt(pos.relative(direction), this);
+        }
+        level.updateNeighborsAt(pos, this);
+    }
+
+    @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by, ItemStack stack) {
         super.setPlacedBy(level, pos, state, by, stack);
         if (by instanceof Player player && level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
@@ -107,6 +145,9 @@ public final class ComputerBlock extends Block implements EntityBlock {
 
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        if (!oldState.is(this)) {
+            NetworkGraph.changed(level);
+        }
         super.onPlace(state, level, pos, oldState, movedByPiston);
         if (!oldState.is(this)) {
             level.scheduleTick(pos, this, 1);

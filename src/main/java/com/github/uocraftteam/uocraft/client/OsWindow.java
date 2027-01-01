@@ -8,7 +8,8 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** A window of the desktop: the frame is the same for all, each program fills the inside. */
-abstract sealed class OsWindow permits TerminalWindow, FilesWindow, EditorWindow, BrowserWindow, NetworkWindow {
+abstract sealed class OsWindow permits TerminalWindow, FilesWindow, EditorWindow, BrowserWindow,
+        NetworkWindow, MessagesWindow, ProcessesWindow, ServerWindow {
     static final int TITLE_BAR = 12;
     static final int LINE = 10;
 
@@ -102,5 +103,14 @@ abstract sealed class OsWindow permits TerminalWindow, FilesWindow, EditorWindow
     }
 
     void receive(ComputerReply reply) {
+    }
+
+    /** @return false to stay open, after telling why */
+    boolean mayClose() {
+        return true;
+    }
+
+    /** The player closed it. */
+    void closed() {
     }
 }

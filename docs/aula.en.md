@@ -28,7 +28,26 @@ On a table, the tower stays on top until you install the monitor; then it moves 
 
 ### The operating system
 
-It has a desktop with windows: **Terminal**, **Files**, **Editor**, **Browser** and **Network**. Drag the windows by their title bar; Escape closes the computer. Each computer has its own disk and name, which are saved with the world and stay inside if you break it and place it again.
+It has a desktop with windows: **Terminal**, **Files**, **Editor**, **Browser**, **Messages**, **Processes**, **Network** and **Server**. Drag the windows by their title bar; Escape closes the computer. Each computer has its own disk and name, which are saved with the world and stay inside if you break it and place it again.
+
+### Programming
+
+You can open up to 4 **Terminal** windows per computer, and each player only sees their own. There are pipes `|`, redirections `>` and `>>`, variables, `if`, `while`, `for`, `$((...))`, `$(...)` and background jobs with `&`. **Ctrl+C** stops what is running and **Ctrl+D** ends the input.
+
+In the **Editor**, **Ctrl+S** saves and **Ctrl+R** (or *Run*) saves the script and runs it in a new terminal. **Processes** shows what is running and lets you end it; only the player who placed the computer can end the processes of somebody else.
+
+What you leave running goes on when you close the computer, but it only advances while its part of the world is loaded and does not survive leaving the world. To start something on its own, write it in `/etc/rc.local`: it runs every time the computer is loaded.
+
+!!! warning "Careful with `/etc/rc.local`"
+    It runs with the permissions of the player who placed the computer. If it calls another script, keep that one outside `/home/user` and `/tmp`, where anyone can change it.
+
+There are three scripts in `/usr/share/examples`: `chat.sh`, `switch.sh` (a remote redstone switch) and `clock.sh` (a clock). For instance, `sh /usr/share/examples/clock.sh`.
+
+Each file holds 4096 characters, each disk 32,768 characters and 128 files and folders, and each computer 16 processes. An endless loop only slows itself down.
+
+### Redstone
+
+`redstone get back` reads the signal on a side and `redstone set back 15` emits it, from 0 to 15. The sides are `front`, `back`, `left`, `right`, `top` and `bottom`, as seen by whoever looks at the screen, and also `north`, `south`, `east` and `west`.
 
 ### Recipes
 
@@ -81,8 +100,17 @@ In the terminal, `help` lists the commands. Some of them:
 | `arp`, `nmap` | Lists the machines of the network |
 | `ping office` | Checks that it answers |
 | `ssh office` | Controls that computer until you type `exit` |
+| `ssh office date` | Runs a single command there |
 | `scp notes office:notes` | Copies a file to another computer |
 | `curl http://office/` | Shows its page as text |
+| `send office 7 hello` | Sends a message to its port 7 (`all` for everybody) |
+| `recv 7` | Waits for a message on port 7 (`-s` tells who sent it) |
+
+### Messages and mail
+
+With the **Messages** program you write to whoever is at a computer of your network, or to everyone if you leave *To* empty. If they are away, leave them **mail**: they will see it the next time they use a computer of the network. To have a mailbox, it is enough to have used one once. In the terminal these are `who`, `write`, `wall` and `mail`.
+
+Each mailbox holds 32 mails and lives in the server in charge: if you break it, they are lost. **Server** shows who has an account, where they are and how much room is left in the network.
 
 ### Who can log in
 

@@ -91,7 +91,16 @@ public final class NetworkCableBlock extends Block {
     }
 
     @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        NetworkGraph.changed(level);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        if (!oldState.is(this)) {
+            NetworkGraph.changed(level);
+        }
         super.onPlace(state, level, pos, oldState, movedByPiston);
         if (!oldState.is(this)) {
             // Blocks placed by commands do not go through getStateForPlacement

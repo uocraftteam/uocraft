@@ -1,5 +1,6 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
+import com.github.uocraftteam.uocraft.computer.Mailboxes;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
@@ -16,7 +17,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Gives the computers of its network their addresses, and remembers them so they do not change. */
+/**
+ * Gives the computers of its network their addresses, and remembers them so they do not change. It also keeps the mail
+ * of the players.
+ */
 public final class ServerBlockEntity extends BlockEntity {
     /** 10.0.0.1 is the server itself. */
     public static final int FIRST_ADDRESS = 2;
@@ -32,9 +36,14 @@ public final class ServerBlockEntity extends BlockEntity {
     }
 
     private final Map<UUID, Lease> leases = new LinkedHashMap<>();
+    private final Mailboxes mailboxes = new Mailboxes(this::setChanged);
 
     public ServerBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.SERVER_BLOCK_ENTITY.get(), pos, blockState);
+    }
+
+    public Mailboxes mailboxes() {
+        return mailboxes;
     }
 
     public Map<UUID, Lease> leases() {
@@ -89,6 +98,8 @@ public final class ServerBlockEntity extends BlockEntity {
         super.saveAdditional(output);
         var list = output.list("leases", Lease.CODEC);
         leases.values().forEach(list::add);
+        var accounts = output.list("accounts", Mailboxes.Account.CODEC);
+        mailboxes.accounts().forEach(accounts::add);
     }
 
     @Override
@@ -96,5 +107,6 @@ public final class ServerBlockEntity extends BlockEntity {
         super.loadAdditional(input);
         leases.clear();
         input.listOrEmpty("leases", Lease.CODEC).forEach(lease -> leases.put(lease.disk(), lease));
+        mailboxes.load(input.listOrEmpty("accounts", Mailboxes.Account.CODEC));
     }
 }

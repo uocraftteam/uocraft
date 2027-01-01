@@ -13,7 +13,20 @@ public record ComputerRequest(BlockPos pos, Op op, String argument, String data)
     public static final int MAX_ARGUMENT = 256;
 
     public enum Op {
-        COMMAND, LIST, READ, WRITE, MAKE_DIRECTORY, CREATE_FILE, DELETE, PAGE, NETWORK
+        LIST, READ, WRITE, MAKE_DIRECTORY, CREATE_FILE, DELETE, PAGE, NETWORK,
+        /** Opens a terminal and types the data in it, if there is any. */
+        TERMINAL,
+        /** For these ones the argument is the number of the terminal. INPUT types the data. */
+        INPUT, END_INPUT, INTERRUPT, CLOSE_TERMINAL,
+        /** The argument is the number of a process. */
+        KILL,
+        /** Sends the data to the player in the argument: a live message (to everybody if there is no name) or mail. */
+        SAY, MAIL,
+        READ_MAIL, CLEAR_MAIL,
+        /** About the server in charge of the network. */
+        SERVER,
+        /** The player closed the screen. */
+        CLOSE
     }
 
     public static final Type<ComputerRequest> TYPE =

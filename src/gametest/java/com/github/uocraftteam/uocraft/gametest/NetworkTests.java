@@ -35,21 +35,16 @@ import net.neoforged.neoforge.network.connection.ConnectionType;
 import java.util.List;
 import java.util.UUID;
 
+import static com.github.uocraftteam.uocraft.gametest.ClassroomSupport.*;
 import static com.github.uocraftteam.uocraft.gametest.TestSupport.*;
 
 /** The operating system and the local network. */
 final class NetworkTests {
-    // Two computers joined by cables, with the server plugged into the first cable
-    private static final BlockPos A = new BlockPos(0, 2, 1);
-    private static final BlockPos CABLE = new BlockPos(1, 2, 1);
-    private static final BlockPos CABLE_2 = new BlockPos(2, 2, 1);
-    private static final BlockPos B = new BlockPos(3, 2, 1);
-    private static final BlockPos SERVER = new BlockPos(1, 2, 0);
-
     private NetworkTests() {
     }
 
     static void addTests() {
+        ModGameTests.add("network/changes_are_seen_in_the_same_tick", NetworkTests::sameTick);
         ModGameTests.add("os/shell_works_on_its_files", NetworkTests::shell);
         ModGameTests.add("os/limits_hold", NetworkTests::limits);
         ModGameTests.add("os/right_click_opens_and_crouching_removes", NetworkTests::opening);
@@ -65,55 +60,19 @@ final class NetworkTests {
         ModGameTests.add("net/too_big_a_network_does_not_work", NetworkTests::saturation);
     }
 
-    private static BlockState computer() {
-        return ModBlocks.COMPUTER.get().defaultBlockState()
-                .setValue(ComputerBlock.MOUSE, true)
-                .setValue(ComputerBlock.KEYBOARD, true)
-                .setValue(ComputerBlock.MONITOR, true);
-    }
-
-    private static FakePlayer user(GameTestHelper helper, String name) {
-        FakePlayer player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), name));
-        BlockPos stand = helper.absolutePos(new BlockPos(1, 2, 3));
-        player.setPos(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5);
-        player.setGameMode(GameType.SURVIVAL);
-        return player;
-    }
-
-    private static void wire(GameTestHelper helper) {
-        helper.setBlock(SERVER, ModBlocks.SERVER_BLOCK.get());
-        helper.setBlock(CABLE, ModBlocks.NETWORK_CABLE.get());
+    private static void sameTick(GameTestHelper helper) {
+        wire(helper);
+        helper.assertValueEqual(machine(helper, A).lan().computers().size(), 2, "computers");
+        helper.setBlock(CABLE_2, Blocks.AIR);
+        helper.assertValueEqual(machine(helper, A).lan().computers().size(), 1, "computers with the cable cut");
+        helper.assertTrue(!machine(helper, B).lan().online(), "B is cut off");
         helper.setBlock(CABLE_2, ModBlocks.NETWORK_CABLE.get());
-        helper.setBlock(A, computer());
-        helper.setBlock(B, computer());
-    }
-
-    private static ComputerBlockEntity machine(GameTestHelper helper, BlockPos pos) {
-        return (ComputerBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(pos));
-    }
-
-    private static boolean connected(GameTestHelper helper, BlockPos pos) {
-        return state(helper, pos).getValue(ComputerBlock.CONNECTED_TO_SERVER);
-    }
-
-    private static ComputerReply ask(GameTestHelper helper, FakePlayer player, BlockPos pos, ComputerRequest.Op op,
-                                     String argument, String data) {
-        return ComputerServer.handle(player, new ComputerRequest(helper.absolutePos(pos), op, argument, data));
-    }
-
-    private static String run(GameTestHelper helper, FakePlayer player, BlockPos pos, String line) {
-        ComputerReply reply = ask(helper, player, pos, ComputerRequest.Op.COMMAND, line, "");
-        helper.assertTrue(reply != null, "no reply to " + line);
-        return String.join("\n", reply.lines());
-    }
-
-    private static void expect(GameTestHelper helper, FakePlayer player, BlockPos pos, String line, String expected) {
-        helper.assertValueEqual(run(helper, player, pos, line), expected, line);
-    }
-
-    private static void expectContains(GameTestHelper helper, FakePlayer player, BlockPos pos, String line, String part) {
-        String output = run(helper, player, pos, line);
-        helper.assertTrue(output.contains(part), line + " should say '" + part + "' but said: " + output);
+        helper.assertValueEqual(machine(helper, B).lan().computers().size(), 2, "computers with the cable back");
+        helper.setBlock(B, Blocks.AIR);
+        helper.assertValueEqual(machine(helper, A).lan().computers().size(), 1, "computers without B");
+        helper.setBlock(SERVER, Blocks.AIR);
+        helper.assertTrue(!machine(helper, A).lan().online(), "without server");
+        helper.succeed();
     }
 
     private static void shell(GameTestHelper helper) {
@@ -134,7 +93,7 @@ final class NetworkTests {
         expect(helper, player, A, "wc list", "3 4 21 list");
         expect(helper, player, A, "cp list copy", "");
         expect(helper, player, A, "mv copy old/", "");
-        expect(helper, player, A, "ls", "list\nold/");
+        expect(helper, player, A, "ls", "list  old/");
         expect(helper, player, A, "ls old", "copy");
         expect(helper, player, A, "rm old", "rm: cannot remove 'old': Is a directory");
         expect(helper, player, A, "rm -r old", "");
@@ -145,16 +104,15 @@ final class NetworkTests {
         expect(helper, player, A, "cd ..", "");
         expect(helper, player, A, "cd ../../..", "");
         expect(helper, player, A, "pwd", "/");
-        expect(helper, player, A, "vim", "vim: command not found");
-        expect(helper, player, A, "echo 'oops", "sh: syntax error: unterminated quoted string");
-        expect(helper, player, A, "ls |", "sh: syntax error: missing command");
+        expect(helper, player, A, "vim", "sh: vim: command not found");
+        expect(helper, player, A, "arp", "arp: Network is unreachable");
         expectContains(helper, player, A, "ping 10.0.0.2", "Network is unreachable");
         expectContains(helper, player, A, "ssh other", "Network is unreachable");
         expectContains(helper, player, A, "ip", "NO-CARRIER");
         expectContains(helper, player, A, "ping localhost", "3 received");
-        ComputerReply clear = ask(helper, player, A, ComputerRequest.Op.COMMAND, "clear", "");
-        helper.assertValueEqual(clear.kind(), ComputerReply.Kind.CLEAR, "clear");
-        helper.assertValueEqual(clear.ip(), "", "no address without network");
+        run(helper, player, A, "clear");
+        helper.assertValueEqual(terminal(helper, player, A).screen(), "ana@" + machine(helper, A).hostname() + ":/$ ", "after clear");
+        helper.assertValueEqual(ask(helper, player, A, ComputerRequest.Op.NETWORK, "", "").ip(), "", "no address without network");
         helper.succeed();
     }
 
@@ -184,7 +142,7 @@ final class NetworkTests {
             run(helper, owner, A, "touch /tmp/f" + i);
         }
         helper.assertValueEqual(machine(helper, A).disk().nodeCount(), VirtualFileSystem.MAX_NODES, "file count limit");
-        helper.assertTrue(ask(helper, owner, A, ComputerRequest.Op.COMMAND, "a".repeat(300), "") == null, "oversized request");
+        helper.assertTrue(ask(helper, owner, A, ComputerRequest.Op.READ, "a".repeat(300), "") == null, "oversized request");
         helper.assertTrue(ask(helper, owner, A, ComputerRequest.Op.WRITE, "/tmp/x", "a".repeat(5000)) == null, "oversized data");
         helper.succeed();
     }
@@ -213,14 +171,14 @@ final class NetworkTests {
     private static void requests(GameTestHelper helper) {
         helper.setBlock(A, computer());
         FakePlayer player = user(helper, "ana");
-        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.COMMAND, "pwd", "") != null, "close enough");
-        helper.assertTrue(ask(helper, player, B, ComputerRequest.Op.COMMAND, "pwd", "") == null, "there is no computer");
+        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.LIST, "/", "") != null, "close enough");
+        helper.assertTrue(ask(helper, player, B, ComputerRequest.Op.LIST, "/", "") == null, "there is no computer");
         BlockPos far = helper.absolutePos(A).offset(20, 0, 0);
         player.setPos(far.getX(), far.getY(), far.getZ());
-        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.COMMAND, "pwd", "") == null, "too far");
+        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.LIST, "/", "") == null, "too far");
         player = user(helper, "ana");
         helper.setBlock(A, computer().setValue(ComputerBlock.MOUSE, false));
-        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.COMMAND, "pwd", "") == null, "without mouse");
+        helper.assertTrue(ask(helper, player, A, ComputerRequest.Op.LIST, "/", "") == null, "without mouse");
         helper.succeed();
     }
 
@@ -329,9 +287,8 @@ final class NetworkTests {
         expect(helper, player, A, "hostname beta", "hostname: 'beta' is already in use on this network");
 
         expectContains(helper, player, A, "ssh beta", "Connected to beta");
-        ComputerReply remote = ask(helper, player, A, ComputerRequest.Op.COMMAND, "hostname", "");
-        helper.assertValueEqual(remote.title(), "ana@beta:~$ ", "remote prompt");
-        helper.assertValueEqual(String.join("", remote.lines()), "beta", "remote host name");
+        expect(helper, player, A, "hostname", "beta");
+        helper.assertTrue(terminal(helper, player, A).screen().endsWith("\nana@beta:~$ "), "remote prompt");
         run(helper, player, A, "echo '# Hi from beta' > /var/www/index.html");
         run(helper, player, A, "echo from-ssh > made-remotely");
         expect(helper, player, A, "exit", "Connection to beta closed.");
@@ -371,7 +328,7 @@ final class NetworkTests {
         expect(helper, other, A, "echo no > /var/www/index.html", "sh: /var/www/index.html: Permission denied");
 
         run(helper, owner, B, "sshd deny luis");
-        expect(helper, other, A, "pwd", "Connection to beta closed by remote host.");
+        helper.assertTrue(terminal(helper, other, A).screen().contains("Connection to beta closed by remote host.\n"), "thrown out");
         expect(helper, other, A, "pwd", "/home/user");
         run(helper, owner, B, "sshd off");
         run(helper, owner, A, "pwd");
@@ -395,7 +352,7 @@ final class NetworkTests {
             // Without anybody using it
             helper.assertTrue(!connected(helper, B), "B disconnected");
             helper.assertTrue(connected(helper, A), "A still connected");
-            expect(helper, player, A, "pwd", "Connection to beta closed by remote host.");
+            helper.assertTrue(terminal(helper, player, A).screen().contains("Connection to beta closed by remote host.\n"), "cut off");
             expect(helper, player, A, "ping beta", "ping: beta: Host is down");
             expectContains(helper, player, B, "ping alpha", "Network is unreachable");
             helper.setBlock(CABLE_2, ModBlocks.NETWORK_CABLE.get());

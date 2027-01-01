@@ -21,6 +21,10 @@ final class TextField {
         return value;
     }
 
+    int cursor() {
+        return cursor;
+    }
+
     void set(String text) {
         value = text.length() > maxLength ? text.substring(0, maxLength) : text;
         cursor = value.length();
@@ -59,21 +63,6 @@ final class TextField {
             return false;
         }
         return true;
-    }
-
-    /** The same as {@link #draw} with all characters of the same width, for the terminal. */
-    void drawMonospaced(GuiGraphicsExtractor graphics, Font font, String prompt, int x, int y, int width, boolean focused) {
-        int columns = Math.max(8, width / Theme.CELL);
-        String shownPrompt = prompt.length() > columns / 2 ? prompt.substring(prompt.length() - columns / 2) : prompt;
-        int room = columns - shownPrompt.length() - 1;
-        int from = Math.max(0, cursor - room);
-        Theme.monospaced(graphics, font, shownPrompt, x, y, Theme.ACCENT);
-        int start = x + shownPrompt.length() * Theme.CELL;
-        Theme.monospaced(graphics, font, value.substring(from, Math.min(value.length(), from + room)), start, y, Theme.TEXT);
-        if (focused && Util.getMillis() / 500 % 2 == 0) {
-            int at = start + (cursor - from) * Theme.CELL;
-            graphics.fill(at, y - 1, at + 1, y + 9, Theme.TEXT);
-        }
     }
 
     /** Draws the text after a prompt, scrolled so that the cursor is always visible. */

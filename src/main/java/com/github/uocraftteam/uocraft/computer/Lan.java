@@ -40,6 +40,8 @@ public final class Lan {
 
     private final ComputerBlockEntity local;
     private final List<Host> hosts = new ArrayList<>();
+    private @Nullable ServerBlockEntity server;
+    private int blocks;
 
     private Lan(ComputerBlockEntity local) {
         this.local = local;
@@ -48,16 +50,19 @@ public final class Lan {
     public static Lan from(ServerLevel level, ComputerBlockEntity local) {
         Lan lan = new Lan(local);
         BlockPos origin = local.getBlockPos();
-        NetworkGraph graph = NetworkGraph.scan(level, origin);
-        graph.apply(level);
-        if (!graph.online() || !(level.getBlockEntity(graph.servers().getFirst()) instanceof ServerBlockEntity server)) {
+        NetworkGraph graph = NetworkGraph.of(level, origin);
+        lan.blocks = graph.blocks();
+        // The chunks are checked because one may have been unloaded since the network was looked at
+        if (!graph.online() || !level.hasChunkAt(graph.servers().getFirst())
+                || !(level.getBlockEntity(graph.servers().getFirst()) instanceof ServerBlockEntity server)) {
             return lan;
         }
 
+        lan.server = server;
         List<ComputerBlockEntity> computers = new ArrayList<>();
         Set<UUID> present = new HashSet<>();
         for (BlockPos pos : graph.computers()) {
-            if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
+            if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
                 if (!present.add(computer.diskId())) {
                     computer.newDiskId(); // A copy made in creative mode
                     present.add(computer.diskId());
@@ -90,6 +95,21 @@ public final class Lan {
 
     public ComputerBlockEntity local() {
         return local;
+    }
+
+    /** The server in charge, or null without network. */
+    public @Nullable ServerBlockEntity server() {
+        return online() ? server : null;
+    }
+
+    /** Cables, tables and machines wired together. */
+    public int blocks() {
+        return blocks;
+    }
+
+    /** The computers that are up. */
+    public List<ComputerBlockEntity> computers() {
+        return hosts.stream().map(Host::computer).filter(java.util.Objects::nonNull).toList();
     }
 
     public boolean online() {

@@ -53,6 +53,15 @@ final class Theme {
         return font.plainSubstrByWidth(text, Math.max(0, width - font.width(".."))) + "..";
     }
 
+    /** Shows which part of a list is visible, if it does not fit. */
+    static void scrollbar(GuiGraphicsExtractor graphics, Area area, int total, int visible, int first) {
+        if (total > visible) {
+            int size = Math.max(8, area.height() * visible / total);
+            int y = area.y() + (area.height() - size) * first / (total - visible);
+            graphics.fill(area.right() - 3, y, area.right() - 1, y + size, 0x80FFFFFF);
+        }
+    }
+
     static void button(GuiGraphicsExtractor graphics, Font font, Area area, String label, boolean hovered) {
         graphics.fill(area.x(), area.y(), area.right(), area.bottom(), hovered ? SELECTION : PANEL);
         graphics.outline(area.x(), area.y(), area.width(), area.height(), BORDER);
