@@ -8,6 +8,13 @@
       "entries": [
         {
           "type": "minecraft:item",
+          "modifier": {
+            "type": "minecraft:copy_components",
+            "include": [
+              "uocraft:disk_id"
+            ],
+            "source": "block_entity"
+          },
           "name": "uocraft:computer"
         }
       ],

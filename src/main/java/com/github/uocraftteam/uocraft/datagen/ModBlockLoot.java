@@ -1,12 +1,20 @@
 package com.github.uocraftteam.uocraft.datagen;
 
 import com.github.uocraftteam.uocraft.block.ModBlocks;
+import com.github.uocraftteam.uocraft.computer.ModDataComponents;
 import net.minecraft.core.Holder;
 import net.minecraft.data.loot.BlockLootSubProvider;
 import net.minecraft.data.loot.LootTableSubProvider;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.block.Block;
 import org.jspecify.annotations.NonNull;
+
+import net.minecraft.world.level.storage.loot.LootPool;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.entries.LootItem;
+import net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 
 import java.util.Set;
 
@@ -19,7 +27,14 @@ public final class ModBlockLoot extends BlockLootSubProvider {
     @Override
     protected void generate() {
         this.dropSelf(ModBlocks.EII_BLOCK.get());
-        this.dropSelf(ModBlocks.COMPUTER.get());
+        // The item remembers which disk was inside
+        this.add(ModBlocks.COMPUTER.get(), block -> LootTable.lootTable().withPool(this.applyExplosionCondition(block,
+                LootPool.lootPool()
+                        .setRolls(ContextIntProviders.exactly(1))
+                        .add(LootItem.lootTableItem(block)
+                                .apply(CopyComponentsFunction.copyComponentsFromBlockEntity(LootContextParams.BLOCK_ENTITY)
+                                        .include(ModDataComponents.DISK_ID.get()))))));
+        this.dropSelf(ModBlocks.NETWORK_CABLE.get());
         this.dropSelf(ModBlocks.GREEN_SEMINAR_TABLE.get());
         this.dropSelf(ModBlocks.SERVER_BLOCK.get());
         this.add(ModBlocks.COFFEE_MACHINE.get(), noDrop());

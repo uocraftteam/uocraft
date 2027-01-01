@@ -3,6 +3,7 @@ package com.github.uocraftteam.uocraft.block;
 import com.github.uocraftteam.uocraft.Uocraft;
 import com.github.uocraftteam.uocraft.block.custom.CoffeeMachineBlock;
 import com.github.uocraftteam.uocraft.block.custom.ComputerBlock;
+import com.github.uocraftteam.uocraft.block.custom.NetworkCableBlock;
 import com.github.uocraftteam.uocraft.block.custom.ServerBlock;
 import com.github.uocraftteam.uocraft.block.custom.TableBlock;
 import com.github.uocraftteam.uocraft.item.ModItems;
@@ -64,6 +65,14 @@ public final class ModBlocks {
                     .destroyTime(1.5f)
                     .explosionResistance(6.0f)
                     .sound(BlockSoundSets.STONE)
+            ));
+
+    public static final DeferredBlock<Block> NETWORK_CABLE = registerBlock("network_cable",
+            identifier -> new NetworkCableBlock(BlockBehaviour.Properties.of()
+                    .setId(ResourceKey.create(Registries.BLOCK, identifier))
+                    .destroyTime(0.3f)
+                    .sound(BlockSoundSets.WOOL)
+                    .noOcclusion()
             ));
 
     private static DeferredBlock<@NotNull Block> registerBlock(String name, Function<Identifier, ? extends Block> func){

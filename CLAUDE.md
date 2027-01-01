@@ -33,13 +33,20 @@ Versions (Minecraft, NeoForge, mod version) and mod metadata live in `gradle.pro
 
 `ModDataPackProvider` exists but is not hooked up in `DataGenerators`; worldgen and jukebox data are handwritten JSON.
 
-**Stateful blocks** (`block/custom/`) keep their state in blockstate properties, not block entities:
+**Stateful blocks** (`block/custom/`) keep what their model shows in blockstate properties:
 - `ComputerBlock` is a tower with optional `mouse`, `keyboard` and `monitor` properties, added by using the item on it and removed by using it without an item. `connected_to_server` is true when a server block is directly behind the computer (opposite `FACING`) or the table below has `network`. On a table (`on_table`) with a monitor the tower hangs under it (without one it stays on top), and the computer falls off as items if the table goes away. The model is a multipart; the screen is off without keyboard and mouse, then shows "no network" or the desktop.
 - `TableBlock` joins same-facing tables at its sides (`joined_cw`, `joined_ccw`), dropping the inner legs. A server next to any table of the row sets `network` on all of them (recomputed in a scheduled tick).
 - `CoffeeMachineBlock` is two blocks tall (`HALF`), with one shared `coffees_remaining` count stored on the upper half (the lower half stays at 0). Either half dispenses, and 16 cocoa beans in hand add one coffee. The upper half shows the count as a battery on its sides. Breaking it drops nothing. It is meant to be rare and exclusive, because its coffee gives Speed III (overpowered): do not add a recipe or a drop for it, and be sparing with any new way to get the machine or coffee.
-- `ServerBlock` has a `ServerBlockEntity`, currently an empty placeholder.
+- `ServerBlock` has a `ServerBlockEntity` that keeps the accounts and mail of the players (`Mailboxes`). Breaking it loses them.
 
 New blockstate properties must also be handled in `ModModelProvider`.
+
+**The operating system of the computers.** `ComputerBlockEntity` holds the disk (`VirtualFileSystem`), the owner and a `Kernel`, and implements `Machine`, the only thing the kernel knows about the world (so `ShellTests` runs one without blocks).
+- `computer/shell/` parses and runs scripts, `computer/kernel/` has processes, pipes and terminals, and `computer/command/` the commands, listed in `Commands`. Everything runs on the server thread in small steps inside a budget per tick (`Limits`, `TickBudget`): a command must never block or loop; it returns and is called again. Processes are not saved; `/etc/rc.local` runs at boot with the permissions of the owner.
+- Every process and terminal has a `User`. Go through `UserFiles` (which checks permissions), not the disk. Terminals belong to one player, survive closing the screen and are never shown to anybody else.
+- `NetworkGraph` and `Lan` find what the cables join. The scan is shared within a tick: a block that can be part of a network must call `NetworkGraph.changed` when placed or removed. `Messenger` sends chat and mail. With several servers, the one in charge has the accounts.
+- The client sends `ComputerRequest` and gets `ComputerReply` (an answer) or `ComputerState` (pushed when the terminals or processes change). `ComputerServer` validates every request: treat all of it as untrusted.
+- `client/OsScreen` is the desktop and each program is an `OsWindow`. Their texts are the `gui.uocraft.os.*` keys; command output is in English and not translated.
 
 ## Wiki
 

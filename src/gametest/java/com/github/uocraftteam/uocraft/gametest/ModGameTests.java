@@ -27,7 +27,9 @@ import java.util.function.Consumer;
  */
 @EventBusSubscriber(modid = Uocraft.MODID)
 public final class ModGameTests {
-    private record Test(Consumer<GameTestHelper> body, boolean required) {
+    private static final int MAX_TICKS = 20;
+
+    private record Test(Consumer<GameTestHelper> body, boolean required, int maxTicks) {
     }
 
     private static final Map<String, Test> TESTS = new LinkedHashMap<>();
@@ -37,15 +39,23 @@ public final class ModGameTests {
         ComputerTests.addTests();
         ContentTests.addTests();
         DeskTests.addTests();
+        NetworkTests.addTests();
+        ProgramTests.addTests();
+        ShellTests.addTests();
     }
 
     static void add(String name, Consumer<GameTestHelper> body) {
-        TESTS.put(name, new Test(body, true));
+        add(name, MAX_TICKS, body);
+    }
+
+    /** For tests that need more time than the rest. */
+    static void add(String name, int maxTicks, Consumer<GameTestHelper> body) {
+        TESTS.put(name, new Test(body, true, maxTicks));
     }
 
     /** A test for a bug that is not fixed yet: it is reported but does not fail the run. */
     static void addKnownBug(String name, Consumer<GameTestHelper> body) {
-        TESTS.put(name, new Test(body, false));
+        TESTS.put(name, new Test(body, false, MAX_TICKS));
     }
 
     private static Identifier id(String name) {
@@ -66,6 +76,6 @@ public final class ModGameTests {
                 ResourceKey.create(Registries.TEST_FUNCTION, id(name)),
                 // The padding keeps the blocks of one test away from the next one
                 new TestData<>(environment, Level.OVERWORLD, Identifier.withDefaultNamespace("empty"),
-                        20, 0, test.required(), Rotation.NONE, false, 1, 1, false, 8))));
+                        test.maxTicks(), 0, test.required(), Rotation.NONE, false, 1, 1, false, 8))));
     }
 }

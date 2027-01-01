@@ -1,0 +1,67 @@
+package com.github.uocraftteam.uocraft.computer.command;
+
+import org.jspecify.annotations.Nullable;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/** Every built in command. */
+public final class Commands {
+    private static final Map<String, Supplier<Command>> COMMANDS = new LinkedHashMap<>();
+
+    static {
+        FileCommands.register();
+        TextCommands.register();
+        ShellCommands.register();
+        ProcessCommands.register();
+        DeviceCommands.register();
+        NetworkCommands.register();
+        MessageCommands.register();
+        add("help", context -> {
+            help(context);
+            return 0;
+        });
+    }
+
+    private Commands() {
+    }
+
+    /** For commands that do everything in one step. */
+    static void add(String name, Command command) {
+        COMMANDS.put(name, () -> command);
+    }
+
+    /** For commands that remember things between steps. */
+    static void stateful(String name, Supplier<Command> factory) {
+        COMMANDS.put(name, factory);
+    }
+
+    public static @Nullable Command create(String name) {
+        Supplier<Command> factory = COMMANDS.get(name);
+        return factory == null ? null : factory.get();
+    }
+
+    private static void help(Context context) {
+        for (String line : List.of(
+                "Files:     ls cd pwd cat mkdir rmdir touch rm cp mv",
+                "Text:      echo grep wc head tail seq",
+                "Shell:     read test [ export unset shift source sh exit",
+                "           if while until for $(cmd) $((1+1)) | > >> < &",
+                "Processes: ps jobs kill wait sleep reboot",
+                "Network:   ip ping arp hosts nmap curl http://host/",
+                "           ssh host [command]   scp [host:]file [host:]file",
+                "           sshd [on|off|allow player|deny player]",
+                "Messages:  who   wall text   write player text",
+                "           mail   mail player text   mail -d",
+                "Scripts:   send <host|all> <port> <text>",
+                "           recv [-s] [-t secs] <port>",
+                "Redstone:  redstone get <side>   redstone set <side> <0-15>",
+                "Other:     whoami hostname date history clear",
+                "Examples:  ls /usr/share/examples",
+                "Ctrl+C stops the running command, Ctrl+D ends input.")) {
+            context.print(line);
+        }
+    }
+}

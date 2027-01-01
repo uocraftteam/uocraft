@@ -64,6 +64,8 @@ final class ComputerTests {
         helper.assertValueEqual(installed(helper), 3, "accessories left after clicking with another item");
         hold(player, ItemStack.EMPTY);
 
+        // With everything installed a click opens the computer, so removing needs crouching
+        player.setShiftKeyDown(true);
         for (int i = 0; i < 3; i++) {
             use(helper, player, POS);
         }

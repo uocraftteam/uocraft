@@ -63,6 +63,7 @@ final class ContentTests {
         for (Block block : List.of(ModBlocks.EII_BLOCK.get(), ModBlocks.COFFEE_MACHINE.get())) {
             helper.assertTrue(block.defaultBlockState().is(BlockTags.MINEABLE_WITH_PICKAXE), "pickaxe tag of " + block);
         }
+        helper.assertTrue(ModBlocks.NETWORK_CABLE.get().defaultBlockState().is(BlockTags.MINEABLE_WITH_PICKAXE), "pickaxe tag of the cable");
         helper.assertTrue(ModBlocks.GREEN_SEMINAR_TABLE.get().defaultBlockState().is(BlockTags.MINEABLE_WITH_AXE), "axe tag of the table");
         helper.succeed();
     }
@@ -73,7 +74,7 @@ final class ContentTests {
     }
 
     private static void recipes(GameTestHelper helper) {
-        for (String name : List.of("eii_block", "computer", "keyboard", "mouse", "monitor", "green_seminar_table")) {
+        for (String name : List.of("eii_block", "computer", "keyboard", "mouse", "monitor", "green_seminar_table", "network_cable")) {
             helper.assertTrue(hasRecipe(helper, name), "missing recipe " + name);
         }
         helper.assertTrue(!hasRecipe(helper, "coffee_machine"), "the coffee machine is meant to be rare: it must have no recipe");

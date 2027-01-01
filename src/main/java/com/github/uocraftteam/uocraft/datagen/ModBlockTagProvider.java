@@ -17,7 +17,8 @@ public final class ModBlockTagProvider extends BlockTagsProvider {
     protected void addTags(HolderLookup.Provider provider) {
         tag(BlockTags.MINEABLE_WITH_PICKAXE)
                 .add(ModBlocks.EII_BLOCK.key())
-                .add(ModBlocks.COFFEE_MACHINE.key());
+                .add(ModBlocks.COFFEE_MACHINE.key())
+                .add(ModBlocks.NETWORK_CABLE.key());
         tag(BlockTags.MINEABLE_WITH_AXE)
                 .add(ModBlocks.GREEN_SEMINAR_TABLE.key());
     }

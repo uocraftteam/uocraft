@@ -4,6 +4,7 @@ import com.github.uocraftteam.uocraft.Uocraft;
 import com.github.uocraftteam.uocraft.block.ModBlocks;
 import com.github.uocraftteam.uocraft.block.custom.CoffeeMachineBlock;
 import com.github.uocraftteam.uocraft.block.custom.ComputerBlock;
+import com.github.uocraftteam.uocraft.block.custom.NetworkCableBlock;
 import com.github.uocraftteam.uocraft.block.custom.TableBlock;
 import com.github.uocraftteam.uocraft.item.ModItems;
 import net.minecraft.client.data.models.*;
@@ -54,6 +55,7 @@ public final class ModModelProvider extends ModelProvider {
                 BlockModelGenerators.plainVariant(TexturedModel.CUBE_BOTTOM_TOP.create(server_block, blockModels.modelOutput))));
 
         generateComputerModel(blockModels);
+        generateCableModel(blockModels);
         generateTableModels(blockModels);
         generateCoffeeMachineModel(blockModels, itemModels);
 
@@ -145,6 +147,22 @@ public final class ModModelProvider extends ModelProvider {
                         .term(BlockStateProperties.HORIZONTAL_FACING, direction))),
                 BlockModelGenerators.variant(new Variant(this.modLocation("block/" + model))).with(getRotationMutator(direction))
         );
+    }
+
+    private void generateCableModel(BlockModelGenerators blockModels) {
+        Block cable = ModBlocks.NETWORK_CABLE.get();
+        MultiPartGenerator generator = MultiPartGenerator.multiPart(cable);
+
+        generator.with(tableVariant("network_cable_core"));
+        generator.with(BlockModelGenerators.condition().term(BlockStateProperties.UP, true), tableVariant("network_cable_up"));
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            generator.with(
+                    BlockModelGenerators.condition().term(NetworkCableBlock.ARMS.get(direction), true),
+                    tableVariant("network_cable_arm").with(getRotationMutator(direction)));
+        }
+
+        blockModels.blockStateOutput.accept(generator);
+        this.itemModels.generateFlatItem(cable.asItem(), ModelTemplates.FLAT_ITEM);
     }
 
     private void generateTableModels(BlockModelGenerators blockModels) {

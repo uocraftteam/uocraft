@@ -1,6 +1,6 @@
 package com.github.uocraftteam.uocraft.block.custom;
 
-import com.github.uocraftteam.uocraft.block.ModBlocks;
+import com.github.uocraftteam.uocraft.computer.NetworkGraph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -20,22 +20,18 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 /**
  * A table that joins the tables facing the same way at its sides into one bench. A server next to any table of the
- * row gives network to all of them, and through them to the computers on top.
+ * row, or a cable that leads to one, gives network to all of them, and through them to the computers on top.
+ * See {@link NetworkGraph}.
  */
 public final class TableBlock extends HorizontalDirectionalBlock {
     /** Joined to the table clockwise (or counterclockwise) from {@link #FACING}, so that side has no legs. */
     public static final BooleanProperty JOINED_CW = BooleanProperty.create("joined_cw");
     public static final BooleanProperty JOINED_CCW = BooleanProperty.create("joined_ccw");
     public static final BooleanProperty NETWORK = BooleanProperty.create("network");
-
-    /** Tables looked at in each direction when searching the row for a server. */
-    private static final int MAX_ROW = 32;
 
     private static final Map<Direction, VoxelShape> TOP = Shapes.rotateHorizontal(Shapes.or(
             Block.box(0, 14, 0, 16, 16, 16),
@@ -92,9 +88,9 @@ public final class TableBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess scheduledTickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
+        // A server or a cable may have appeared or gone: look again on the next tick
+        scheduledTickAccess.scheduleTick(pos, this, 1);
         if (direction.getAxis().isHorizontal()) {
-            // The row may have gained or lost a server: look again on the next tick
-            scheduledTickAccess.scheduleTick(pos, this, 1);
             Direction facing = state.getValue(FACING);
             if (direction == facing.getClockWise()) {
                 return state.setValue(JOINED_CW, joins(neighborState, facing));
@@ -107,35 +103,22 @@ public final class TableBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        NetworkGraph.changed(level);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        if (!oldState.is(this)) {
+            NetworkGraph.changed(level);
+        }
         super.onPlace(state, level, pos, oldState, movedByPiston);
         level.scheduleTick(pos, this, 1);
     }
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        List<BlockPos> row = row(level, pos, state.getValue(FACING));
-        boolean network = row.stream().anyMatch(table -> Direction.Plane.HORIZONTAL.stream()
-                .anyMatch(side -> level.getBlockState(table.relative(side)).is(ModBlocks.SERVER_BLOCK)));
-
-        for (BlockPos table : row) {
-            BlockState tableState = level.getBlockState(table);
-            if (tableState.getValue(NETWORK) != network) {
-                level.setBlock(table, tableState.setValue(NETWORK, network), Block.UPDATE_ALL);
-            }
-        }
-    }
-
-    private List<BlockPos> row(Level level, BlockPos pos, Direction facing) {
-        List<BlockPos> row = new ArrayList<>();
-        row.add(pos);
-        for (Direction side : List.of(facing.getClockWise(), facing.getCounterClockWise())) {
-            BlockPos next = pos.relative(side);
-            for (int i = 0; i < MAX_ROW && joins(level.getBlockState(next), facing); i++) {
-                row.add(next);
-                next = next.relative(side);
-            }
-        }
-        return row;
+        NetworkGraph.refresh(level, pos);
     }
 }

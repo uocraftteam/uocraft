@@ -37,6 +37,14 @@ public final class ModRecipeProvider extends RecipeProvider {
                     .pattern("GI")
                     .unlockedBy("has_redstone", has(Items.REDSTONE)),
 
+            this.shaped(RecipeCategory.REDSTONE, ModBlocks.NETWORK_CABLE.get(), 8)
+                    .define('C', Items.COPPER_INGOT)
+                    .define('K', Items.DRIED_KELP)
+                    .pattern("KKK")
+                    .pattern("CCC")
+                    .pattern("KKK")
+                    .unlockedBy("has_copper", has(Items.COPPER_INGOT)),
+
             this.shaped(RecipeCategory.REDSTONE, ModItems.KEYBOARD.get(), 1)
                     .define('I', Items.IRON_INGOT)
                     .define('G', Items.GOLD_INGOT)
